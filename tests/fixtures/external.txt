@@ -1,0 +1,1 @@
+External fixture target. This file is outside the game root and must not be traversed.
