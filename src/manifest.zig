@@ -1,7 +1,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const path_module = @import("path.zig");
-const root_hash_module = @import("root_hash.zig");
+const relative_path = @import("relative_path.zig");
+const merkle_root = @import("merkle_root.zig");
 
 pub const format_version = 1;
 
@@ -91,7 +91,7 @@ pub fn validate(allocator: Allocator, manifest: Manifest) ValidationError!void {
 /// 将清单中的文件条目重建为根哈希叶子，重新计算 Merkle 根并与声明值逐字节比较。
 /// 十六进制允许大小写混用，但比较不区分大小写，避免合法格式被平台或作者习惯影响。
 pub fn validateRootHash(allocator: Allocator, manifest: Manifest) ValidationError!void {
-    const leaves = allocator.alloc(root_hash_module.Leaf, manifest.files.len) catch {
+    const leaves = allocator.alloc(merkle_root.Leaf, manifest.files.len) catch {
         return error.RootHashCheckUnavailable;
     };
     defer allocator.free(leaves);
@@ -110,7 +110,7 @@ pub fn validateRootHash(allocator: Allocator, manifest: Manifest) ValidationErro
         };
     }
 
-    const calculated = root_hash_module.calculate(allocator, leaves) catch {
+    const calculated = merkle_root.calculate(allocator, leaves) catch {
         return error.RootHashCheckUnavailable;
     };
     defer allocator.free(calculated);
@@ -121,7 +121,7 @@ pub fn validateRootHash(allocator: Allocator, manifest: Manifest) ValidationErro
 }
 
 fn validateManifestPath(file_path: []const u8) ValidationError!void {
-    path_module.validateRelative(file_path) catch {
+    relative_path.validateRelative(file_path) catch {
         return error.InvalidPath;
     };
 }
@@ -176,7 +176,7 @@ fn validateDigest(digest: []const u8) ValidationError!void {
 }
 
 test "parse accepts a valid manifest" {
-    const root_hash = try root_hash_module.calculate(std.testing.allocator, &.{});
+    const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     const json = try std.fmt.allocPrint(std.testing.allocator, "{{\"format\":1,\"game\":\"GTA\",\"version\":\"1.0.0\",\"platform\":\"windows-x64\",\"root_hash\":\"{s}\",\"exclude\":[\"*.log\"],\"files\":[],\"dirs\":[\"data\"]}}", .{root_hash});
@@ -244,7 +244,7 @@ test "digest validation rejects prefix length and hex mistakes" {
 }
 
 test "file type and file paths are validated independently" {
-    const root_hash = try root_hash_module.calculate(std.testing.allocator, &.{});
+    const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     const unknown_type = Manifest{
@@ -285,7 +285,7 @@ test "file type and file paths are validated independently" {
 }
 
 test "file entries must be sorted and unique" {
-    const root_hash = try root_hash_module.calculate(std.testing.allocator, &.{});
+    const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     const valid_hash = "blake3-256:1111111111111111111111111111111111111111111111111111111111111111";
@@ -321,7 +321,7 @@ test "file entries must be sorted and unique" {
 }
 
 test "directory entries must be sorted and unique" {
-    const root_hash = try root_hash_module.calculate(std.testing.allocator, &.{});
+    const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     const duplicate = Manifest{
@@ -350,7 +350,7 @@ test "directory entries must be sorted and unique" {
 }
 
 test "exclude patterns reject unsafe forms" {
-    const root_hash = try root_hash_module.calculate(std.testing.allocator, &.{});
+    const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     const invalid_patterns = [_][]const u8{ "", "/tmp/*.log", "saves/../*.log", "C:/tmp/*.log" };
@@ -371,7 +371,7 @@ test "exclude patterns reject unsafe forms" {
 }
 
 test "root hash comparison ignores hex case" {
-    const root_hash = try root_hash_module.calculate(std.testing.allocator, &.{});
+    const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     var upper_hash = try std.testing.allocator.alloc(u8, root_hash.len);
