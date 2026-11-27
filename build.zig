@@ -4,10 +4,15 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    const logger = b.dependency("logger", .{});
+    const clap = b.dependency("clap", .{});
+
     const mod = b.addModule("GTA_Validator", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
     });
+
+    mod.addImport("clap", clap.module("clap"));
 
     const exe = b.addExecutable(.{
         .name = "GTA_Validator",
@@ -20,6 +25,8 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
+
+    exe.root_module.addImport("logger", logger.module("logger"));
 
     b.installArtifact(exe);
 
