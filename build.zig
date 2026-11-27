@@ -6,6 +6,7 @@ pub fn build(b: *std.Build) void {
 
     const logger = b.dependency("logger", .{});
     const clap = b.dependency("clap", .{});
+    const glob = b.dependency("libglob", .{});
 
     const mod = b.addModule("GTA_Validator", .{
         .root_source_file = b.path("src/root.zig"),
@@ -13,6 +14,7 @@ pub fn build(b: *std.Build) void {
     });
 
     mod.addImport("clap", clap.module("clap"));
+    mod.addImport("libglob", glob.module("libglob"));
 
     const exe = b.addExecutable(.{
         .name = "GTA_Validator",
