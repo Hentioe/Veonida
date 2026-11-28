@@ -5,7 +5,7 @@ const validator = @import("GTA_Validator");
 pub const std_options: std.Options = .{ .logFn = logger.logFn };
 
 pub fn main(init: std.process.Init) !void {
-    try logger.setup(init.io, .{});
+    try logger.setup(init.io, .{ .terminal = .{ .logfmt = .{ .hide_scope = true } } });
     defer logger.deinit();
 
     var cli = try validator.Cli.parse(init);

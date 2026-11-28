@@ -202,6 +202,8 @@ fn appendFile(
     }) catch return error.UnableToRead;
     defer file.close(io);
 
+    std.log.info("Scanning: {s}", .{relative});
+
     var hasher = Blake3.init(.{});
     var buffer: [64 * 1024]u8 = undefined;
     var read_total: u64 = 0;
