@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "game": "GTA",
+  "version": "1.0.0",
+  "platform": "windows-x64",
+  "root_hash": "blake3-256:1e82c6610c4d9ee9de1e7734a72066d196a8eced1379b7d539e38555d35c62a6",
+  "excludes": [
+    "saves/**",
+    "logs/**"
+  ],
+  "files": [
+    {
+      "path": "Game.exe",
+      "size": 32,
+      "type": "file",
+      "hash": "blake3-256:5b449bf54d6056bc72d6d619b5b5e9c4c17c907b143f5bc0bfa81278a9a30a33"
+    },
+    {
+      "path": "README.txt",
+      "size": 88,
+      "type": "file",
+      "hash": "blake3-256:946f2a4c3e619246f5cd69afd1bcd1cc418b3ef54083bc013a4d9ad412221094"
+    },
+    {
+      "path": "bin/launcher.exe",
+      "size": 53,
+      "type": "file",
+      "hash": "blake3-256:9f94c6f3c7a5033c112c1a7988c6310bba516cf8cd0e01899e0c248f5b5e8078"
+    },
+    {
+      "path": "data/config.ini",
+      "size": 60,
+      "type": "file",
+      "hash": "blake3-256:05b4f1917165dfc69b4fe5bd8addeaf72d011e535339951fafa1357d59a5b72f"
+    },
+    {
+      "path": "data/textures/road.dds",
+      "size": 68,
+      "type": "file",
+      "hash": "blake3-256:36842ab86fcb02be249a523d5513af89e98871147a3c342785d74ff51cc02d29"
+    }
+  ],
+  "symlinks": [
+    {
+      "path": "Game-link.exe",
+      "target": "Game.exe"
+    },
+    {
+      "path": "data-link",
+      "target": "../data"
+    },
+    {
+      "path": "external-link.txt",
+      "target": "../external.txt"
+    }
+  ],
+  "dirs": [
+    "bin",
+    "data",
+    "data/textures"
+  ]
+}

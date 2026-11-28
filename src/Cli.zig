@@ -7,6 +7,9 @@ const Self = @This();
 
 const params = clap.parseParamsComptime(
     \\-h, --help             Display this help and exit.
+    \\-o, --output <str>     Write the manifest JSON to a file.
+    \\-e, --exclude <str>... Exclude matching files or directories.
+    \\<str>...               Command and arguments.
     \\
 );
 const Res = clap.Result(clap.Help, &params, clap.parsers.default);
@@ -40,6 +43,18 @@ pub fn parse(init: std.process.Init) !Self {
 
 pub fn isHelp(self: *const Self) bool {
     return self.res.args.help != 0;
+}
+
+pub fn positionals(self: *const Self) []const []const u8 {
+    return self.res.positionals[0];
+}
+
+pub fn output(self: *const Self) ?[]const u8 {
+    return self.res.args.output;
+}
+
+pub fn excludes(self: *const Self) []const []const u8 {
+    return self.res.args.exclude;
 }
 
 pub fn help(self: *const Self) !void {

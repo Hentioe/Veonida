@@ -26,12 +26,18 @@ pub const ValidationError = error{
     RootHashCheckUnavailable,
 };
 
-/// 单个文件清单条目。字符串哈希字段保留 JSON 文本表示，比较时统一解析算法前缀。
+/// 普通文件清单条目只包含路径、大小、固定类型和文件内容哈希。
 pub const FileEntry = struct {
     path: []const u8,
     size: u64,
     type: []const u8,
     hash: []const u8,
+};
+
+/// 符号链接清单条目只记录规范化路径和原始目标文本；数组位置已代表固定类型。
+pub const SymlinkEntry = struct {
+    path: []const u8,
+    target: []const u8,
 };
 
 /// 内置清单的顶层结构；数组的所有权由 std.json.Parsed 管理。
@@ -42,9 +48,39 @@ pub const Manifest = struct {
     version: []const u8,
     platform: []const u8,
     root_hash: []const u8,
-    exclude: []const []const u8,
+    excludes: []const []const u8,
     files: []const FileEntry,
+    symlinks: []const SymlinkEntry = &.{},
     dirs: []const []const u8,
+
+    /// 顶层清单按类型写出文件或符号链接字段，避免可选字段被 JSON 序列化为 null。
+    pub fn jsonStringify(self: @This(), jw: anytype) !void {
+        try jw.beginObject();
+
+        try jw.objectField("format");
+        try jw.write(self.format);
+        try jw.objectField("game");
+        try jw.write(self.game);
+        try jw.objectField("version");
+        try jw.write(self.version);
+        try jw.objectField("platform");
+        try jw.write(self.platform);
+        try jw.objectField("root_hash");
+        try jw.write(self.root_hash);
+
+        try jw.objectField("excludes");
+        try jw.write(self.excludes);
+
+        try jw.objectField("files");
+        try jw.write(self.files);
+
+        try jw.objectField("symlinks");
+        try jw.write(self.symlinks);
+
+        try jw.objectField("dirs");
+        try jw.write(self.dirs);
+        try jw.endObject();
+    }
 };
 
 /// 从 JSON 文本解析清单并立即校验格式和安全路径约束。
@@ -76,6 +112,16 @@ pub fn validate(allocator: Allocator, manifest: Manifest) ValidationError!void {
         }
     }
 
+    var symlink_index: usize = 0;
+    while (symlink_index < manifest.symlinks.len) : (symlink_index += 1) {
+        const symlink = manifest.symlinks[symlink_index];
+        try validateManifestPath(symlink.path);
+        if (std.mem.indexOfScalar(u8, symlink.target, '\\') != null) return error.InvalidPath;
+        if (symlink_index > 0) {
+            try validateOrderedUnique(symlink.path, manifest.symlinks[symlink_index - 1].path);
+        }
+    }
+
     var dir_index: usize = 0;
     while (dir_index < manifest.dirs.len) : (dir_index += 1) {
         try validateManifestPath(manifest.dirs[dir_index]);
@@ -84,7 +130,7 @@ pub fn validate(allocator: Allocator, manifest: Manifest) ValidationError!void {
         }
     }
 
-    try validateExclude(manifest.exclude);
+    try validateExclude(manifest.excludes);
     try validateRootHash(allocator, manifest);
 }
 
@@ -96,21 +142,26 @@ pub fn validateRootHash(allocator: Allocator, manifest: Manifest) ValidationErro
     };
     defer allocator.free(leaves);
 
-    for (manifest.files, 0..) |file, index| {
+    var leaf_count: usize = 0;
+    for (manifest.files) |file| {
+        if (!std.mem.eql(u8, file.type, "file")) continue;
+
         var hash: [32]u8 = undefined;
         const decoded = std.fmt.hexToBytes(&hash, file.hash[11..]) catch {
             return error.InvalidDigest;
         };
         if (decoded.len != hash.len) return error.InvalidDigest;
 
-        leaves[index] = .{
+        leaves[leaf_count] = .{
             .path = file.path,
             .size = file.size,
             .hash = hash,
         };
+        leaf_count += 1;
     }
 
-    const calculated = merkle_root.calculate(allocator, leaves) catch {
+    const actual_leaves = leaves[0..leaf_count];
+    const calculated = merkle_root.calculate(allocator, actual_leaves) catch {
         return error.RootHashCheckUnavailable;
     };
     defer allocator.free(calculated);
@@ -179,7 +230,7 @@ test "parse accepts a valid manifest" {
     const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const json = try std.fmt.allocPrint(std.testing.allocator, "{{\"format\":1,\"game\":\"GTA\",\"version\":\"1.0.0\",\"platform\":\"windows-x64\",\"root_hash\":\"{s}\",\"exclude\":[\"*.log\"],\"files\":[],\"dirs\":[\"data\"]}}", .{root_hash});
+    const json = try std.fmt.allocPrint(std.testing.allocator, "{{\"format\":1,\"game\":\"GTA\",\"version\":\"1.0.0\",\"platform\":\"windows-x64\",\"root_hash\":\"{s}\",\"excludes\":[\"*.log\"],\"files\":[],\"dirs\":[\"data\"]}}", .{root_hash});
     defer std.testing.allocator.free(json);
 
     var parsed = try parse(std.testing.allocator, json);
@@ -196,7 +247,7 @@ test "root hash mismatch is rejected" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = "blake3-256:0000000000000000000000000000000000000000000000000000000000000000",
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{.{
             .path = "Game.exe",
             .size = 123,
@@ -213,7 +264,7 @@ test "parse rejects unsafe file path and unknown type" {
     const json =
         "{\"format\":1,\"game\":\"GTA\",\"version\":\"1\",\"platform\":\"windows-x64\"," ++
         "\"root_hash\":\"blake3-256:0000000000000000000000000000000000000000000000000000000000000000\"," ++
-        "\"exclude\":[],\"files\":[{\"path\":\"data/../Game.exe\",\"size\":1,\"type\":\"file\",\"hash\":\"blake3-256:1111111111111111111111111111111111111111111111111111111111111111\"}],\"dirs\":[]}";
+        "\"excludes\":[],\"files\":[{\"path\":\"data/../Game.exe\",\"size\":1,\"type\":\"file\",\"hash\":\"blake3-256:1111111111111111111111111111111111111111111111111111111111111111\"}],\"dirs\":[]}";
 
     try std.testing.expectError(error.InvalidPath, parse(std.testing.allocator, json));
 }
@@ -225,7 +276,7 @@ test "unsupported format is rejected" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = "blake3-256:0000000000000000000000000000000000000000000000000000000000000000",
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{},
         .dirs = &.{},
     };
@@ -253,7 +304,7 @@ test "file type and file paths are validated independently" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{.{
             .path = "Game.exe",
             .size = 1,
@@ -271,7 +322,7 @@ test "file type and file paths are validated independently" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{.{
             .path = "data\\Game.exe",
             .size = 1,
@@ -295,7 +346,7 @@ test "file entries must be sorted and unique" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{
             .{ .path = "A.exe", .size = 1, .type = "file", .hash = valid_hash },
             .{ .path = "A.exe", .size = 1, .type = "file", .hash = valid_hash },
@@ -310,7 +361,7 @@ test "file entries must be sorted and unique" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{
             .{ .path = "B.exe", .size = 1, .type = "file", .hash = valid_hash },
             .{ .path = "A.exe", .size = 1, .type = "file", .hash = valid_hash },
@@ -330,7 +381,7 @@ test "directory entries must be sorted and unique" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{},
         .dirs = &.{ "data", "data" },
     };
@@ -342,7 +393,7 @@ test "directory entries must be sorted and unique" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{},
         .dirs = &.{ "textures", "data" },
     };
@@ -361,7 +412,7 @@ test "exclude patterns reject unsafe forms" {
             .version = "1",
             .platform = "windows-x64",
             .root_hash = root_hash,
-            .exclude = &.{pattern},
+            .excludes = &.{pattern},
             .files = &.{},
             .dirs = &.{},
         };
@@ -389,7 +440,7 @@ test "root hash comparison ignores hex case" {
         .version = "1",
         .platform = "windows-x64",
         .root_hash = upper_hash,
-        .exclude = &.{},
+        .excludes = &.{},
         .files = &.{},
         .dirs = &.{},
     };
