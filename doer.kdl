@@ -1,0 +1,3 @@
+tasks {
+    install "zig build --release=safe install --prefix ~/.local"
+}
