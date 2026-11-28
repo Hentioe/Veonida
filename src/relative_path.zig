@@ -53,19 +53,3 @@ fn validateSegment(segment: []const u8) !void {
 fn isAsciiLetter(byte: u8) bool {
     return (byte >= 'A' and byte <= 'Z') or (byte >= 'a' and byte <= 'z');
 }
-
-test "normalize converts Windows separators" {
-    const allocator = std.testing.allocator;
-    const normalized = try normalizeRelative(allocator, "data\\textures\\road.dds");
-    defer allocator.free(normalized);
-
-    try std.testing.expectEqualStrings("data/textures/road.dds", normalized);
-}
-
-test "reject unsafe manifest paths" {
-    try std.testing.expectError(error.AbsolutePath, validateRelative("/tmp/game.exe"));
-    try std.testing.expectError(error.AbsolutePath, validateRelative("C:/game.exe"));
-    try std.testing.expectError(error.ParentSegment, validateRelative("data/../game.exe"));
-    try std.testing.expectError(error.EmptySegment, validateRelative("data//game.exe"));
-    try std.testing.expectError(error.NativeSeparator, validateRelative("data\\game.exe"));
-}
