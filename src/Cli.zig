@@ -1,33 +1,63 @@
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
-const Args = std.process.Args;
 const clap = @import("clap");
 const Self = @This();
 
-const params = clap.parseParamsComptime(
-    \\-h, --help             Display this help and exit.
+pub const SubCommands = enum {
+    scan,
+};
+
+const scan_params = clap.parseParamsComptime(
+    \\<str>                  Root path to scan.
     \\-o, --output <str>     Write the manifest JSON to a file.
     \\-e, --exclude <str>... Exclude matching files or directories.
-    \\<str>...               Command and arguments.
+    \\-h, --help             Display this help and exit.
     \\
 );
-const Res = clap.Result(clap.Help, &params, clap.parsers.default);
+
+const main_params = clap.parseParamsComptime(
+    \\-h, --help             Display this help and exit.
+    \\<command>
+    \\
+);
+
+const main_parsers = .{
+    .command = clap.parsers.enumeration(SubCommands),
+};
+
+const MainRes = clap.ResultEx(clap.Help, &main_params, &main_parsers);
+const ScanRes = clap.ResultEx(clap.Help, &scan_params, clap.parsers.default);
+
+pub const ScanArgs = struct {
+    root_path: []const u8,
+    output: ?[]const u8,
+    excludes: []const []const u8,
+};
 
 io: Io,
-gpa: Allocator,
-args: Args,
-res: Res,
+allocator: Allocator,
+args_iter: std.process.Args.Iterator,
+main_res: MainRes,
+scan_res: ?ScanRes = null,
 
 pub fn deinit(self: *Self) void {
-    self.res.deinit();
+    if (self.scan_res) |*r| r.deinit();
+    self.main_res.deinit();
+    self.args_iter.deinit();
+    self.* = undefined;
 }
 
 pub fn parse(init: std.process.Init) !Self {
-    var diag = clap.Diagnostic{};
-    const res = clap.parse(clap.Help, &params, clap.parsers.default, init.minimal.args, .{
+    var iter = try init.minimal.args.iterateAllocator(init.gpa);
+
+    _ = iter.next();
+
+    var diag: clap.Diagnostic = .{};
+    const res = clap.parseEx(clap.Help, &main_params, &main_parsers, &iter, .{
         .diagnostic = &diag,
         .allocator = init.gpa,
+        .terminating_positional = 0,
     }) catch |err| {
         try diag.reportToFile(init.io, .stderr(), err);
         return err;
@@ -35,28 +65,58 @@ pub fn parse(init: std.process.Init) !Self {
 
     return .{
         .io = init.io,
-        .gpa = init.gpa,
-        .args = init.minimal.args,
-        .res = res,
+        .allocator = init.gpa,
+        .args_iter = iter,
+        .main_res = res,
     };
 }
 
+pub fn parseScan(self: *Self) !void {
+    var diag: clap.Diagnostic = .{};
+    const res = clap.parseEx(clap.Help, &scan_params, clap.parsers.default, &self.args_iter, .{
+        .diagnostic = &diag,
+        .allocator = self.allocator,
+    }) catch |err| {
+        try diag.reportToFile(self.io, .stderr(), err);
+        return err; // propagate error
+    };
+
+    self.scan_res = res;
+}
+
+pub fn subcommand(self: *const Self) ?SubCommands {
+    return self.main_res.positionals[0];
+}
+
 pub fn isHelp(self: *const Self) bool {
-    return self.res.args.help != 0;
+    return self.main_res.args.help != 0;
 }
 
-pub fn positionals(self: *const Self) []const []const u8 {
-    return self.res.positionals[0];
-}
-
-pub fn output(self: *const Self) ?[]const u8 {
-    return self.res.args.output;
-}
-
-pub fn excludes(self: *const Self) []const []const u8 {
-    return self.res.args.exclude;
+pub fn isScanHelp(self: *const Self) bool {
+    if (self.scan_res) |r| {
+        return r.args.help != 0;
+    }
+    return false;
 }
 
 pub fn help(self: *const Self) !void {
-    try clap.helpToFile(self.io, .stderr(), clap.Help, &params, .{});
+    try clap.helpToFile(self.io, .stderr(), clap.Help, &main_params, .{});
+}
+
+pub fn scanHelp(self: *const Self) !void {
+    try clap.helpToFile(self.io, .stderr(), clap.Help, &scan_params, .{});
+}
+
+pub fn getScanArgs(self: *const Self) !ScanArgs {
+    std.debug.assert(self.scan_res != null);
+    const res = self.scan_res.?;
+
+    return .{
+        .root_path = res.positionals[0] orelse {
+            std.log.err("Missing root path for scan", .{});
+            return error.BadScanArgs;
+        },
+        .output = res.args.output,
+        .excludes = res.args.exclude,
+    };
 }
