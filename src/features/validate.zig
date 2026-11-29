@@ -15,12 +15,15 @@ pub fn run(init: std.process.Init, cli: *app.Cli) !void {
     const manifest_json = try Io.Dir.cwd().readFileAlloc(io, args.manifest, gpa, .unlimited);
     defer gpa.free(manifest_json);
 
-    const parsed = try std.json.parseFromSlice(
+    const parsed = std.json.parseFromSlice(
         Manifest,
         gpa,
         manifest_json,
         .{ .ignore_unknown_fields = true }, // Prevents errors on unmapped JSON keys
-    );
+    ) catch |err| {
+        std.log.err("Failed to parse manifest JSON", .{});
+        return err;
+    };
 
     defer parsed.deinit();
 
