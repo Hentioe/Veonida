@@ -1,6 +1,6 @@
 const std = @import("std");
 const gta = @import("GTA_Validator");
-const manifest_api = gta.manifest;
+const Manifest = gta.Manifest;
 const merkle_root = gta.merkle_root;
 
 // 所有清单测试都通过公开 parse 或 validate API 验证行为，不依赖内部私有实现。
@@ -11,16 +11,16 @@ test "parse accepts a valid manifest" {
     const json = try std.fmt.allocPrint(std.testing.allocator, "{{\"format\":1,\"game\":\"GTA\",\"version\":\"1.0.0\",\"platform\":\"windows-x64\",\"root_hash\":\"{s}\",\"excludes\":[\"*.log\"],\"files\":[],\"dirs\":[\"data\"]}}", .{root_hash});
     defer std.testing.allocator.free(json);
 
-    var parsed = try manifest_api.parse(std.testing.allocator, json);
+    var parsed = try Manifest.parse(std.testing.allocator, json);
     defer parsed.deinit();
 
-    try std.testing.expectEqual(manifest_api.format_version, parsed.value.format);
+    try std.testing.expectEqual(Manifest.format_version, parsed.value.format);
     try std.testing.expectEqualStrings("GTA", parsed.value.game);
 }
 
 test "root hash mismatch is rejected" {
-    const manifest = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const manifest = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -35,7 +35,7 @@ test "root hash mismatch is rejected" {
         .dirs = &.{},
     };
 
-    try std.testing.expectError(error.RootHashMismatch, manifest_api.validateRootHash(std.testing.allocator, manifest));
+    try std.testing.expectError(error.RootHashMismatch, Manifest.validateRootHash(std.testing.allocator, manifest));
 }
 
 test "parse rejects unsafe file path and unknown type" {
@@ -44,11 +44,11 @@ test "parse rejects unsafe file path and unknown type" {
         "\"root_hash\":\"blake3-256:0000000000000000000000000000000000000000000000000000000000000000\"," ++
         "\"excludes\":[],\"files\":[{\"path\":\"data/../Game.exe\",\"size\":1,\"type\":\"file\",\"hash\":\"blake3-256:1111111111111111111111111111111111111111111111111111111111111111\"}],\"dirs\":[]}";
 
-    try std.testing.expectError(error.InvalidPath, manifest_api.parse(std.testing.allocator, json));
+    try std.testing.expectError(error.InvalidPath, Manifest.parse(std.testing.allocator, json));
 }
 
 test "unsupported format is rejected" {
-    const manifest = manifest_api.Manifest{
+    const manifest = Manifest{
         .format = 2,
         .game = "GTA",
         .version = "1",
@@ -59,7 +59,7 @@ test "unsupported format is rejected" {
         .dirs = &.{},
     };
 
-    try std.testing.expectError(error.UnsupportedFormat, manifest_api.validate(std.testing.allocator, manifest));
+    try std.testing.expectError(error.UnsupportedFormat, Manifest.validate(std.testing.allocator, manifest));
 }
 
 test "digest validation rejects prefix length and hex mistakes" {
@@ -69,8 +69,8 @@ test "digest validation rejects prefix length and hex mistakes" {
     };
 
     for (invalid_digests) |digest| {
-        const manifest = manifest_api.Manifest{
-            .format = manifest_api.format_version,
+        const manifest = Manifest{
+            .format = Manifest.format_version,
             .game = "GTA",
             .version = "1",
             .platform = "windows-x64",
@@ -79,14 +79,14 @@ test "digest validation rejects prefix length and hex mistakes" {
             .files = &.{},
             .dirs = &.{},
         };
-        try std.testing.expectError(error.InvalidDigest, manifest_api.validate(std.testing.allocator, manifest));
+        try std.testing.expectError(error.InvalidDigest, Manifest.validate(std.testing.allocator, manifest));
     }
 
     var invalid_hex: [75]u8 = undefined;
     @memcpy(invalid_hex[0..11], "blake3-256:");
     @memset(invalid_hex[11..], 'g');
-    const manifest = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const manifest = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -95,15 +95,15 @@ test "digest validation rejects prefix length and hex mistakes" {
         .files = &.{},
         .dirs = &.{},
     };
-    try std.testing.expectError(error.InvalidDigest, manifest_api.validate(std.testing.allocator, manifest));
+    try std.testing.expectError(error.InvalidDigest, Manifest.validate(std.testing.allocator, manifest));
 }
 
 test "file type and file paths are validated independently" {
     const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const unknown_type = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const unknown_type = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -117,10 +117,10 @@ test "file type and file paths are validated independently" {
         }},
         .dirs = &.{},
     };
-    try std.testing.expectError(error.InvalidFileType, manifest_api.validate(std.testing.allocator, unknown_type));
+    try std.testing.expectError(error.InvalidFileType, Manifest.validate(std.testing.allocator, unknown_type));
 
-    const unsafe_path = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const unsafe_path = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -134,7 +134,7 @@ test "file type and file paths are validated independently" {
         }},
         .dirs = &.{},
     };
-    try std.testing.expectError(error.InvalidPath, manifest_api.validate(std.testing.allocator, unsafe_path));
+    try std.testing.expectError(error.InvalidPath, Manifest.validate(std.testing.allocator, unsafe_path));
 }
 
 test "file entries must be sorted and unique" {
@@ -142,8 +142,8 @@ test "file entries must be sorted and unique" {
     defer std.testing.allocator.free(root_hash);
 
     const valid_hash = "blake3-256:1111111111111111111111111111111111111111111111111111111111111111";
-    const duplicate = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const duplicate = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -155,10 +155,10 @@ test "file entries must be sorted and unique" {
         },
         .dirs = &.{},
     };
-    try std.testing.expectError(error.DuplicatePath, manifest_api.validate(std.testing.allocator, duplicate));
+    try std.testing.expectError(error.DuplicatePath, Manifest.validate(std.testing.allocator, duplicate));
 
-    const unsorted = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const unsorted = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -170,15 +170,15 @@ test "file entries must be sorted and unique" {
         },
         .dirs = &.{},
     };
-    try std.testing.expectError(error.PathsNotSorted, manifest_api.validate(std.testing.allocator, unsorted));
+    try std.testing.expectError(error.PathsNotSorted, Manifest.validate(std.testing.allocator, unsorted));
 }
 
 test "directory entries must be sorted and unique" {
     const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const duplicate = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const duplicate = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -187,10 +187,10 @@ test "directory entries must be sorted and unique" {
         .files = &.{},
         .dirs = &.{ "data", "data" },
     };
-    try std.testing.expectError(error.DuplicatePath, manifest_api.validate(std.testing.allocator, duplicate));
+    try std.testing.expectError(error.DuplicatePath, Manifest.validate(std.testing.allocator, duplicate));
 
-    const unsorted = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const unsorted = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -199,7 +199,7 @@ test "directory entries must be sorted and unique" {
         .files = &.{},
         .dirs = &.{ "textures", "data" },
     };
-    try std.testing.expectError(error.PathsNotSorted, manifest_api.validate(std.testing.allocator, unsorted));
+    try std.testing.expectError(error.PathsNotSorted, Manifest.validate(std.testing.allocator, unsorted));
 }
 
 test "exclude patterns reject unsafe forms" {
@@ -208,8 +208,8 @@ test "exclude patterns reject unsafe forms" {
 
     const invalid_patterns = [_][]const u8{ "", "/tmp/*.log", "saves/../*.log", "C:/tmp/*.log" };
     for (invalid_patterns) |pattern| {
-        const manifest = manifest_api.Manifest{
-            .format = manifest_api.format_version,
+        const manifest = Manifest{
+            .format = Manifest.format_version,
             .game = "GTA",
             .version = "1",
             .platform = "windows-x64",
@@ -218,7 +218,7 @@ test "exclude patterns reject unsafe forms" {
             .files = &.{},
             .dirs = &.{},
         };
-        try std.testing.expectError(error.InvalidExclude, manifest_api.validate(std.testing.allocator, manifest));
+        try std.testing.expectError(error.InvalidExclude, Manifest.validate(std.testing.allocator, manifest));
     }
 }
 
@@ -235,8 +235,8 @@ test "root hash comparison ignores hex case" {
         byte.* = std.ascii.toUpper(byte.*);
     }
 
-    const manifest = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const manifest = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1",
         .platform = "windows-x64",
@@ -245,5 +245,5 @@ test "root hash comparison ignores hex case" {
         .files = &.{},
         .dirs = &.{},
     };
-    try manifest_api.validate(std.testing.allocator, manifest);
+    try Manifest.validate(std.testing.allocator, manifest);
 }

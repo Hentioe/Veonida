@@ -1,7 +1,7 @@
 const std = @import("std");
 const gta = @import("GTA_Validator");
 const scanner = gta.scanner;
-const manifest_api = gta.manifest;
+const Manifest = gta.Manifest;
 
 test "parallel scan matches default scan" {
     const io = std.testing.io;
@@ -66,7 +66,7 @@ test "scan fixture with exclusions and symlinks" {
         try std.testing.expectEqualStrings("file", actual.type);
     }
 
-    const expected_symlinks = [_]manifest_api.SymlinkEntry{
+    const expected_symlinks = [_]Manifest.SymlinkEntry{
         .{ .path = "Game-link.exe", .target = "Game.exe" },
         .{ .path = "data-link", .target = "../data" },
         .{ .path = "external-link.txt", .target = "../external.txt" },
@@ -90,8 +90,8 @@ test "scan fixture with exclusions and symlinks" {
         result.root_hash.?,
     );
 
-    const manifest = manifest_api.Manifest{
-        .format = manifest_api.format_version,
+    const manifest = Manifest{
+        .format = Manifest.format_version,
         .game = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -102,5 +102,5 @@ test "scan fixture with exclusions and symlinks" {
         .dirs = result.dirs.items,
     };
 
-    try manifest_api.validateRootHash(std.testing.allocator, manifest);
+    try Manifest.validateRootHash(std.testing.allocator, manifest);
 }

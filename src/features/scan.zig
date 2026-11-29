@@ -20,8 +20,8 @@ pub fn run(init: std.process.Init, cli: *validator.Cli) !void {
     defer result.deinit(init.gpa);
 
     const root_hash = result.root_hash orelse return error.RootHashUnavailable;
-    const manifest = validator.manifest.Manifest{
-        .format = validator.manifest.format_version,
+    const manifest = validator.Manifest{
+        .format = validator.Manifest.format_version,
         .game = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",

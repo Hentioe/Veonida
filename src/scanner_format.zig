@@ -1,15 +1,15 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const manifest_api = @import("manifest.zig");
+const Manifest = @import("Manifest.zig");
 const merkle_root = @import("merkle_root.zig");
 
 /// 并行哈希完成后统一排序，保证清单顺序不受工作线程领取任务的速度影响。
-pub fn sortFiles(files: *std.ArrayList(manifest_api.FileEntry)) void {
-    std.mem.sort(manifest_api.FileEntry, files.items, {}, compareFiles);
+pub fn sortFiles(files: *std.ArrayList(Manifest.FileEntry)) void {
+    std.mem.sort(Manifest.FileEntry, files.items, {}, compareFiles);
 }
 
-pub fn sortSymlinks(symlinks: *std.ArrayList(manifest_api.SymlinkEntry)) void {
-    std.mem.sort(manifest_api.SymlinkEntry, symlinks.items, {}, compareSymlinks);
+pub fn sortSymlinks(symlinks: *std.ArrayList(Manifest.SymlinkEntry)) void {
+    std.mem.sort(Manifest.SymlinkEntry, symlinks.items, {}, compareSymlinks);
 }
 
 pub fn sortDirs(dirs: *std.ArrayList([]const u8)) void {
@@ -18,7 +18,7 @@ pub fn sortDirs(dirs: *std.ArrayList([]const u8)) void {
 
 pub fn calculateRootHash(
     allocator: Allocator,
-    files: []const manifest_api.FileEntry,
+    files: []const Manifest.FileEntry,
 ) ![]u8 {
     const leaves = try allocator.alloc(merkle_root.Leaf, files.len);
     defer allocator.free(leaves);
@@ -38,11 +38,11 @@ pub fn calculateRootHash(
     return try merkle_root.calculate(allocator, leaves[0..leaf_count]);
 }
 
-fn compareSymlinks(_: void, left: manifest_api.SymlinkEntry, right: manifest_api.SymlinkEntry) bool {
+fn compareSymlinks(_: void, left: Manifest.SymlinkEntry, right: Manifest.SymlinkEntry) bool {
     return std.mem.lessThan(u8, left.path, right.path);
 }
 
-fn compareFiles(_: void, left: manifest_api.FileEntry, right: manifest_api.FileEntry) bool {
+fn compareFiles(_: void, left: Manifest.FileEntry, right: Manifest.FileEntry) bool {
     return std.mem.lessThan(u8, left.path, right.path);
 }
 

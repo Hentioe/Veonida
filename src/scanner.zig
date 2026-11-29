@@ -2,7 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const relative_path = @import("relative_path.zig");
-const manifest_api = @import("manifest.zig");
+const Manifest = @import("Manifest.zig");
 const parallel = @import("parallel.zig");
 const scanner_glob = @import("scanner_glob.zig");
 const scanner_format = @import("scanner_format.zig");
@@ -39,8 +39,8 @@ pub const ScanOptions = struct {
 
 /// 顺序扫描的结果只包含普通文件和普通目录；符号链接不会作为条目返回。
 pub const Result = struct {
-    files: std.ArrayList(manifest_api.FileEntry),
-    symlinks: std.ArrayList(manifest_api.SymlinkEntry),
+    files: std.ArrayList(Manifest.FileEntry),
+    symlinks: std.ArrayList(Manifest.SymlinkEntry),
     dirs: std.ArrayList([]const u8),
     root_hash: ?[]u8,
 

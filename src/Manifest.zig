@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const relative_path = @import("relative_path.zig");
 const merkle_root = @import("merkle_root.zig");
+const Self = @This();
 
 pub const format_version = 1;
 
@@ -42,51 +43,49 @@ pub const SymlinkEntry = struct {
 
 /// 内置清单的顶层结构；数组的所有权由 std.json.Parsed 管理。
 /// 调用方应在校验完成后才使用 parsed.value，因为校验同时检查格式安全边界。
-pub const Manifest = struct {
-    format: u32,
-    game: []const u8,
-    version: []const u8,
-    platform: []const u8,
-    root_hash: []const u8,
-    excludes: []const []const u8,
-    files: []const FileEntry,
-    symlinks: []const SymlinkEntry = &.{},
-    dirs: []const []const u8,
+format: u32,
+game: []const u8,
+version: []const u8,
+platform: []const u8,
+root_hash: []const u8,
+excludes: []const []const u8,
+files: []const FileEntry,
+symlinks: []const SymlinkEntry = &.{},
+dirs: []const []const u8,
 
-    /// 顶层清单按类型写出文件或符号链接字段，避免可选字段被 JSON 序列化为 null。
-    pub fn jsonStringify(self: @This(), jw: anytype) !void {
-        try jw.beginObject();
+/// 顶层清单按类型写出文件或符号链接字段，避免可选字段被 JSON 序列化为 null。
+pub fn jsonStringify(self: @This(), jw: anytype) !void {
+    try jw.beginObject();
 
-        try jw.objectField("format");
-        try jw.write(self.format);
-        try jw.objectField("game");
-        try jw.write(self.game);
-        try jw.objectField("version");
-        try jw.write(self.version);
-        try jw.objectField("platform");
-        try jw.write(self.platform);
-        try jw.objectField("root_hash");
-        try jw.write(self.root_hash);
+    try jw.objectField("format");
+    try jw.write(self.format);
+    try jw.objectField("game");
+    try jw.write(self.game);
+    try jw.objectField("version");
+    try jw.write(self.version);
+    try jw.objectField("platform");
+    try jw.write(self.platform);
+    try jw.objectField("root_hash");
+    try jw.write(self.root_hash);
 
-        try jw.objectField("excludes");
-        try jw.write(self.excludes);
+    try jw.objectField("excludes");
+    try jw.write(self.excludes);
 
-        try jw.objectField("files");
-        try jw.write(self.files);
+    try jw.objectField("files");
+    try jw.write(self.files);
 
-        try jw.objectField("symlinks");
-        try jw.write(self.symlinks);
+    try jw.objectField("symlinks");
+    try jw.write(self.symlinks);
 
-        try jw.objectField("dirs");
-        try jw.write(self.dirs);
-        try jw.endObject();
-    }
-};
+    try jw.objectField("dirs");
+    try jw.write(self.dirs);
+    try jw.endObject();
+}
 
 /// 从 JSON 文本解析清单并立即校验格式和安全路径约束。
 /// 返回 Parsed 可用于取出 value，并通过 deinit 一次释放解析器产生的全部分配。
-pub fn parse(allocator: Allocator, json: []const u8) !std.json.Parsed(Manifest) {
-    var parsed = try std.json.parseFromSlice(Manifest, allocator, json, .{});
+pub fn parse(allocator: Allocator, json: []const u8) !std.json.Parsed(Self) {
+    var parsed = try std.json.parseFromSlice(Self, allocator, json, .{});
 
     validate(allocator, parsed.value) catch |err| {
         parsed.deinit();
@@ -96,7 +95,7 @@ pub fn parse(allocator: Allocator, json: []const u8) !std.json.Parsed(Manifest) 
     return parsed;
 }
 
-pub fn validate(allocator: Allocator, manifest: Manifest) ValidationError!void {
+pub fn validate(allocator: Allocator, manifest: Self) ValidationError!void {
     if (manifest.format != format_version) return error.UnsupportedFormat;
     try validateDigest(manifest.root_hash);
 
@@ -136,7 +135,7 @@ pub fn validate(allocator: Allocator, manifest: Manifest) ValidationError!void {
 
 /// 将清单中的文件条目重建为根哈希叶子，重新计算 Merkle 根并与声明值逐字节比较。
 /// 十六进制允许大小写混用，但比较不区分大小写，避免合法格式被平台或作者习惯影响。
-pub fn validateRootHash(allocator: Allocator, manifest: Manifest) ValidationError!void {
+pub fn validateRootHash(allocator: Allocator, manifest: Self) ValidationError!void {
     const leaves = allocator.alloc(merkle_root.Leaf, manifest.files.len) catch {
         return error.RootHashCheckUnavailable;
     };

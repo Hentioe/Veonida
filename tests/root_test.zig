@@ -4,10 +4,12 @@ const manifest_tests = @import("manifest_test.zig");
 const merkle_tests = @import("merkle_root_test.zig");
 const relative_tests = @import("relative_path_test.zig");
 const scanner_tests = @import("scanner_test.zig");
+const validator_tests = @import("validator_test.zig");
 
 comptime {
     _ = manifest_tests;
     _ = merkle_tests;
     _ = relative_tests;
     _ = scanner_tests;
+    _ = validator_tests;
 }
