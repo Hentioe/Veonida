@@ -24,7 +24,8 @@ const scan_params = clap.parseParamsComptime(
 
 const validate_params = clap.parseParamsComptime(
     \\<str>                     Root path to validate.
-    \\-m, --manifest <str>      Path to the manifest JSON file.
+    \\-p, --preset <str>        Preset for the validation (e.g., `GTA6.Xbox.v1.0.2.1-CYBERLEEK`).
+    \\-m, --manifest <str>      Specify the path to the manifest JSON file.
     \\--workers <usize>         Number of scan workers.
     \\-h, --help                Display this help and exit.
     \\
@@ -57,7 +58,8 @@ pub const ScanArgs = struct {
 
 pub const ValidateArgs = struct {
     root_path: []const u8,
-    manifest: []const u8,
+    preset: ?[]const u8,
+    manifest: ?[]const u8,
     workers: usize,
 };
 
@@ -194,15 +196,19 @@ pub fn getValidateArgs(self: *const Self) !ValidateArgs {
     std.debug.assert(self.validate_res != null);
     const res = self.validate_res.?;
 
+    // 检查 preset 和 manifest，二者必须至少提供一个
+    if (res.args.preset == null and res.args.manifest == null) {
+        std.log.err("Missing preset or manifest for scan", .{});
+        return error.BadScanArgs;
+    }
+
     return .{
         .root_path = res.positionals[0] orelse {
             std.log.err("Missing root path for validate", .{});
             return error.BadValidateArgs;
         },
-        .manifest = res.args.manifest orelse {
-            std.log.err("Missing manifest for validate", .{});
-            return error.BadValidateArgs;
-        },
+        .preset = res.args.preset,
+        .manifest = res.args.manifest,
         .workers = res.args.workers orelse 1,
     };
 }

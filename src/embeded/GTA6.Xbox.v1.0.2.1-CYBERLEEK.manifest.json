@@ -1,0 +1,712 @@
+{
+  "format": 1,
+  "name": "GTA6",
+  "platform": "Xbox",
+  "version": "v1.0.2.1",
+  "source": "CYBERLEEK",
+  "root_hash": "blake3-256:3b6c23e25ed85e49c2db1d2cd68ed496f54e63958fdb30af35b98e2e42ed9800",
+  "excludes": [
+    ".pad/",
+    "README.txt"
+  ],
+  "files": [
+    {
+      "path": "Bink2Scarlett.dll",
+      "size": 255488,
+      "type": "file",
+      "hash": "blake3-256:cb71456919aada87fddafc44a27b8733aa827de4da58516e9381323ef70da331"
+    },
+    {
+      "path": "Catalog000.bin",
+      "size": 815104,
+      "type": "file",
+      "hash": "blake3-256:4cafcc49d6149c9cfcc33c092bcd415b912fdf550ea17f272e59928b0ceba590"
+    },
+    {
+      "path": "MicrosoftGame.Config",
+      "size": 2542,
+      "type": "file",
+      "hash": "blake3-256:a6ed32170919ce4f65f25566e03a13103ea03dfefe21daee832deca17aa4584a"
+    },
+    {
+      "path": "Update.alignmentchunk",
+      "size": 1,
+      "type": "file",
+      "hash": "blake3-256:4d067153ac729a4a7e8220c97935ffba67487860d58298ceeb23864369867d9f"
+    },
+    {
+      "path": "XCurl.dll",
+      "size": 199152,
+      "type": "file",
+      "hash": "blake3-256:345f8fae916c114a73c248b6e511482015171d63a04fd343c906e225dfcb51d7"
+    },
+    {
+      "path": "XboxBvhBuilder.dll",
+      "size": 884224,
+      "type": "file",
+      "hash": "blake3-256:2d3fbea0ca5034e7288e3c89023a67fac9d66778a2b2f1c9d440f256b1c6133d"
+    },
+    {
+      "path": "amd_fidelityfx_loader_xbox.dll",
+      "size": 13312,
+      "type": "file",
+      "hash": "blake3-256:f2a1938cf34f2ba62564d281d2f175e0cc120e56d6d757bcd2afc1e00f37ed18"
+    },
+    {
+      "path": "amd_fidelityfx_upscaler_xbox.dll",
+      "size": 786432,
+      "type": "file",
+      "hash": "blake3-256:f44b2f3a6ef11c20235251b57543c3dea41353f8e028d8e24ecadaec31c96e76"
+    },
+    {
+      "path": "anim.rpf",
+      "size": 4407626384,
+      "type": "file",
+      "hash": "blake3-256:9fbb44b0300d786031b976008a3396b2b3cfd40298719f0a5594840ad2c2b2f7"
+    },
+    {
+      "path": "appdata0.rpf",
+      "size": 8880,
+      "type": "file",
+      "hash": "blake3-256:de66c841c14be160734ca69d1d2e3639df42c25f3f72c49f775178ad06df7e13"
+    },
+    {
+      "path": "appxmanifest.xml",
+      "size": 3394,
+      "type": "file",
+      "hash": "blake3-256:11591beaf0ee4da08dd33d52b3cbabd323c71174ba3cf581d6cc847fe069aed5"
+    },
+    {
+      "path": "audio.rpf",
+      "size": 28543454672,
+      "type": "file",
+      "hash": "blake3-256:f25d674ad921e156c1ddfc6320738f7e482d5c349de0403fc4cec056d91453a2"
+    },
+    {
+      "path": "common.rpf",
+      "size": 6642192,
+      "type": "file",
+      "hash": "blake3-256:5c29900020550b034e1dbfa99180175decba1053db540301456027f307c9fcc3"
+    },
+    {
+      "path": "concrt140.dll",
+      "size": 298992,
+      "type": "file",
+      "hash": "blake3-256:95bce527c07445b8a277715fae6575a029c86ccae8eae8970852cca9790d7fc1"
+    },
+    {
+      "path": "data.rpf",
+      "size": 481544304,
+      "type": "file",
+      "hash": "blake3-256:0f550880a8efb834e1f922b6846c96eba6f1304a627965d62ce4f65aebfb79b1"
+    },
+    {
+      "path": "data/ttdb/graphics/ttdb_graphics.ttpf",
+      "size": 34411776,
+      "type": "file",
+      "hash": "blake3-256:bcd93e6ff2ebf52679d66bca0ed65447f7607c9b53ae12d73722b88f860dd18e"
+    },
+    {
+      "path": "data/ttdb/interiors/ttdb_interiors_0_3.ttpf",
+      "size": 883202048,
+      "type": "file",
+      "hash": "blake3-256:898180d5317c57758980f5926270f246a16c5ccfe6a72d036bbd88f46431b0c9"
+    },
+    {
+      "path": "data/ttdb/interiors/ttdb_interiors_1_3.ttpf",
+      "size": 898113536,
+      "type": "file",
+      "hash": "blake3-256:bd27d15d96610ff236fb822de804c2d385f2b85a4d8804a402b641b2601680c4"
+    },
+    {
+      "path": "data/ttdb/interiors/ttdb_interiors_2_3.ttpf",
+      "size": 881431552,
+      "type": "file",
+      "hash": "blake3-256:b20182e7de4fa3146ad68ddd7cd9a2c0530622664af0a5469998e99e672c6b2c"
+    },
+    {
+      "path": "data/ttdb/interiors/ttdb_interiors_3_3.ttpf",
+      "size": 900875008,
+      "type": "file",
+      "hash": "blake3-256:571ee008ac09009dff55fd0874c0c5559ed81c1462a2774f642050de2d6fb332"
+    },
+    {
+      "path": "data/ttdb/lighting/lighting.ttpf",
+      "size": 151531776,
+      "type": "file",
+      "hash": "blake3-256:1140ed75ca5519907162c007884d13b60fb45bc64bb254426884d885365bbb23"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_0_7.ttpf",
+      "size": 1765679616,
+      "type": "file",
+      "hash": "blake3-256:4c1b08974935399dff1b2232e1bbc2ec8f6cdcc9f7e0cb3ccf604389e3b57710"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_1_7.ttpf",
+      "size": 1746187776,
+      "type": "file",
+      "hash": "blake3-256:e312b14e04019215a3c140fc210731ba43cdd4cdce91cc4f82e7b621a95b4733"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_2_7.ttpf",
+      "size": 1818806528,
+      "type": "file",
+      "hash": "blake3-256:ff6568877a8ce27ae2d04b3bf5f693e216f37e22d96cb3fd3b74ad0c0c2e1dc7"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_3_7.ttpf",
+      "size": 1787349760,
+      "type": "file",
+      "hash": "blake3-256:fa33abccac99beb654c28e07a2fe3c201424c0a75804e86dd55b97489d5a99a9"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_4_7.ttpf",
+      "size": 1791670784,
+      "type": "file",
+      "hash": "blake3-256:0d6a03a73f098d63629d7130c4a81dfc7400e3e47f73083fcdfad9fc86f02063"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_5_7.ttpf",
+      "size": 1840029440,
+      "type": "file",
+      "hash": "blake3-256:a0f11e345488e2e25441a7adc796e9dfff912cb88aa39f0aa80a0ccacb20474b"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_6_7.ttpf",
+      "size": 1745923072,
+      "type": "file",
+      "hash": "blake3-256:b5e6d9d897b4de76e604b3c13b120bfcf32937d87faad0fb3e3a22879ba5fd37"
+    },
+    {
+      "path": "data/ttdb/maps/ttdb_maps_7_7.ttpf",
+      "size": 1755748608,
+      "type": "file",
+      "hash": "blake3-256:cd5f6bfb38227322f2e3ae05fba472b9d8576c0873d93fce3cdb49b1175671e4"
+    },
+    {
+      "path": "data/ttdb/peds/decorations_0_3.ttpf",
+      "size": 494316032,
+      "type": "file",
+      "hash": "blake3-256:ed600bda708e7270f2bbd9f38f10b4a3eb028dfc5fc51273d17956245089db4f"
+    },
+    {
+      "path": "data/ttdb/peds/decorations_1_3.ttpf",
+      "size": 510001152,
+      "type": "file",
+      "hash": "blake3-256:f4f9eaf7fe428aefed5adba057e36fe29f3254f5e68efc500964c9b65c363958"
+    },
+    {
+      "path": "data/ttdb/peds/decorations_2_3.ttpf",
+      "size": 491507456,
+      "type": "file",
+      "hash": "blake3-256:b70910a2ca4d4cbaad5476e6efc21f1881f53bcaa55c4c1638a8c36b2d6cc4e1"
+    },
+    {
+      "path": "data/ttdb/peds/decorations_3_3.ttpf",
+      "size": 497391360,
+      "type": "file",
+      "hash": "blake3-256:319de1ab2342578615cef4f325f4d54a6df39cd8b9933be43bd07ef769aaa30f"
+    },
+    {
+      "path": "data/ttdb/peds/peds_loose.ttpf",
+      "size": 135676160,
+      "type": "file",
+      "hash": "blake3-256:5de50dc4e590d0214a84cd6b00054ffec84ff41dbd91ada251961861e7e4857f"
+    },
+    {
+      "path": "data/ttdb/peds/ttdb_peds_0_3.ttpf",
+      "size": 953116416,
+      "type": "file",
+      "hash": "blake3-256:c28a326eceb22ec93a670488848cbc8cc50fdad166a79e4f556341561ada170c"
+    },
+    {
+      "path": "data/ttdb/peds/ttdb_peds_1_3.ttpf",
+      "size": 965556736,
+      "type": "file",
+      "hash": "blake3-256:22aaa0e9adce5ce577aeca41fe654f255b94108459706bc0eae14dcf1b4d371b"
+    },
+    {
+      "path": "data/ttdb/peds/ttdb_peds_2_3.ttpf",
+      "size": 937699072,
+      "type": "file",
+      "hash": "blake3-256:9a4e612283be4bfbf33e5e16200d9ef58f7e9dd9e0f596b8ac82061145fd970f"
+    },
+    {
+      "path": "data/ttdb/peds/ttdb_peds_3_3.ttpf",
+      "size": 957291520,
+      "type": "file",
+      "hash": "blake3-256:4f1b5294704e7ef804c785ef997913d3ccc6c9c3cf7fb58ef61869505f34063c"
+    },
+    {
+      "path": "data/ttdb/props/octa_imposters.ttpf",
+      "size": 983620352,
+      "type": "file",
+      "hash": "blake3-256:b486bcdefd9826ddac1b46bfd4ff57f1c519fd4b9214cf578f0644638bf5b8fc"
+    },
+    {
+      "path": "data/ttdb/props/ttdb_props_0_3.ttpf",
+      "size": 1304458240,
+      "type": "file",
+      "hash": "blake3-256:901d8d3172200468fe06cc8c70f980dd159c695bacf80a4d10d5f96dc26d7792"
+    },
+    {
+      "path": "data/ttdb/props/ttdb_props_1_3.ttpf",
+      "size": 1256908800,
+      "type": "file",
+      "hash": "blake3-256:9d98dd465b63c7b169c9521f0a868d45724871467b2705ba94a738ca736a845b"
+    },
+    {
+      "path": "data/ttdb/props/ttdb_props_2_3.ttpf",
+      "size": 1239990784,
+      "type": "file",
+      "hash": "blake3-256:f9e2cda1d1c610c11468faaa8f201f711336a8339348162326f0301463adcf9e"
+    },
+    {
+      "path": "data/ttdb/props/ttdb_props_3_3.ttpf",
+      "size": 1328911616,
+      "type": "file",
+      "hash": "blake3-256:bfe199cd56c11dd4be1ee6bdc517a0135d0dfc5939735edddda9b73b153c5987"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_0_7.ttpf",
+      "size": 2775084288,
+      "type": "file",
+      "hash": "blake3-256:d201d3b957d365b1dbe64c98ab6886ad5ad8fbaecf04e081fa3529a30841a5b1"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_1_7.ttpf",
+      "size": 2739444480,
+      "type": "file",
+      "hash": "blake3-256:44714f671b33d17da4fb20f29fd0aaddc2c00a3a2b6e6775d2b99585c259065b"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_2_7.ttpf",
+      "size": 2780145920,
+      "type": "file",
+      "hash": "blake3-256:ddf8cca7ab5c0e405debb9f4291161790796533e087a49a34b5e19aedbf3aca9"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_3_7.ttpf",
+      "size": 2718679808,
+      "type": "file",
+      "hash": "blake3-256:2033e68fffd3f6a3aff90282f9431f3d77c5e6d0f83999ff5b49b3ddfae346d9"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_4_7.ttpf",
+      "size": 2741339648,
+      "type": "file",
+      "hash": "blake3-256:2de9e650b42891c11bb5556a12ad6823c1e03d830f805a4ce145514fa4b92f19"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_5_7.ttpf",
+      "size": 2674379008,
+      "type": "file",
+      "hash": "blake3-256:bb6a86a7bc98631dd39cd01595873c2a4dac865c0e55e0d3b059b30268a690af"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_6_7.ttpf",
+      "size": 2688808960,
+      "type": "file",
+      "hash": "blake3-256:097150cdcd3bff3fe581b883a1406869442ef213134e2e216134b3d4575e4f48"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_7_7.ttpf",
+      "size": 2828296704,
+      "type": "file",
+      "hash": "blake3-256:ab9672cd85ccafa207cece5bdb32fa0a1ea694e459ce49936004d964f9d0372a"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_image_based_0_1.ttpf",
+      "size": 1946070528,
+      "type": "file",
+      "hash": "blake3-256:81a0bd4305701e7769165b5b250587a059e8f1faaf578f9259ed3ece7a3d6b1b"
+    },
+    {
+      "path": "data/ttdb/terrain/ttdb_terrain_image_based_1_1.ttpf",
+      "size": 1890978048,
+      "type": "file",
+      "hash": "blake3-256:237ade5e38931be72fb9b21aa28bd83bc19727d138783008411191d51d9a3533"
+    },
+    {
+      "path": "data/ttdb/ui/platform.ttpf",
+      "size": 222976,
+      "type": "file",
+      "hash": "blake3-256:51b9e31ee1f5ada475ea189cf7bce1d7c5f246ff67b364f0ec4e0a13755a0850"
+    },
+    {
+      "path": "data/ttdb/ui/ttdb_ui.ttpf",
+      "size": 845115648,
+      "type": "file",
+      "hash": "blake3-256:72b48308248819c69eb122b6d1ea06fd429e6165c50eb7743d731b33439c17cd"
+    },
+    {
+      "path": "data/ttdb/vehicles/ttdb_vehicles.ttpf",
+      "size": 195418624,
+      "type": "file",
+      "hash": "blake3-256:698450de66d38f4ca4551148097007bad49ac6daac3e5bb70731b1cd54b05cfb"
+    },
+    {
+      "path": "data/ttdb/vehicles/ttdb_vehicles_loose_0_1.ttpf",
+      "size": 838474496,
+      "type": "file",
+      "hash": "blake3-256:ff7f89ec9caab5c5107b2173bee6902c0cccee38107b635fac1647bb219f0f3f"
+    },
+    {
+      "path": "data/ttdb/vehicles/ttdb_vehicles_loose_1_1.ttpf",
+      "size": 890206208,
+      "type": "file",
+      "hash": "blake3-256:4e6c4e46432e7f2aca63004cfaaed7615a7e23b7dbdc4c4226d31f8c3dcdc3f1"
+    },
+    {
+      "path": "data/ttdb/vfx/ttdb_vfx.ttpf",
+      "size": 238897664,
+      "type": "file",
+      "hash": "blake3-256:3c7d8cd41d1ea1d382eb7e7c1dbcd2e220927a47404e44e2ee3198a0cc04f874"
+    },
+    {
+      "path": "data/ttdb/weapons/ttdb_weapons.ttpf",
+      "size": 1421518080,
+      "type": "file",
+      "hash": "blake3-256:bf672cb48c94bfe9c9468277325eec40083f28aca3d22334be3a5ea277089faf"
+    },
+    {
+      "path": "data/ttdb/weapons/weapon_liveries.ttpf",
+      "size": 739758848,
+      "type": "file",
+      "hash": "blake3-256:f01c8b4033f07804aa9014fd3a13265f08624d5e405803b81aed20aadeeb66ac"
+    },
+    {
+      "path": "game_scarlett_master.exe",
+      "size": 120181760,
+      "type": "file",
+      "hash": "blake3-256:b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93"
+    },
+    {
+      "path": "gameos.xvd",
+      "size": 348069888,
+      "type": "file",
+      "hash": "blake3-256:98c3b9cef04b0dc49982997beebae097591f25b2f950218bfdafe05fa53c674c"
+    },
+    {
+      "path": "layout_3202719e-b4b4-421c-9f8f-70d1c4a7d60b_xs.xml",
+      "size": 13698,
+      "type": "file",
+      "hash": "blake3-256:5a5204fe0aaefed9e120c95e8aa9a5561281f93af3bf6c68f57a948d19886629"
+    },
+    {
+      "path": "levels.rpf",
+      "size": 76155065056,
+      "type": "file",
+      "hash": "blake3-256:69eac0623a729781f8c77ba96b6b6adf62619a692f3138070c4d68705be0588f"
+    },
+    {
+      "path": "libHttpClient.GDK.dll",
+      "size": 975856,
+      "type": "file",
+      "hash": "blake3-256:45d7eba75627fecc85dacd08a973a800e1391003520a4fce1d0d3063354b2b10"
+    },
+    {
+      "path": "microsoft_gameconfig.bin",
+      "size": 8192,
+      "type": "file",
+      "hash": "blake3-256:e6f4ac6a2add5fee88d0fea0fb17ae5540a63ae002e16ddfd69c16588bb72720"
+    },
+    {
+      "path": "movies.rpf",
+      "size": 8832481776,
+      "type": "file",
+      "hash": "blake3-256:528fa94196a2af7fbeab0c6ef233c88f4dcbfcbf82ae7e9a2716237ce3301fc5"
+    },
+    {
+      "path": "msvcp140.dll",
+      "size": 565232,
+      "type": "file",
+      "hash": "blake3-256:e22a29b5b8c13d8efc0939e2390bd636a6b13c6686bf9d9b283c219af9966c26"
+    },
+    {
+      "path": "msvcp140_1.dll",
+      "size": 26104,
+      "type": "file",
+      "hash": "blake3-256:94c14778034a2d97bf88d06cf17b899f2f8f474283fd6dc45029ca97e019f70e"
+    },
+    {
+      "path": "msvcp140_2.dll",
+      "size": 187888,
+      "type": "file",
+      "hash": "blake3-256:91da5bacf0e48db9fca63e6a8c6f5880b34a364ae4767212cef92a413a0c5d39"
+    },
+    {
+      "path": "msvcp140_atomic_wait.dll",
+      "size": 57312,
+      "type": "file",
+      "hash": "blake3-256:e3127aea4d9f259da7bfe0ec6edd722ef5e335535cc405e1955509b67e6b0cd9"
+    },
+    {
+      "path": "msvcp140_codecvt_ids.dll",
+      "size": 22008,
+      "type": "file",
+      "hash": "blake3-256:c9318672cf88e2e231f4144df335b983d8a85a4abbd81bc8e89dc582510d534b"
+    },
+    {
+      "path": "navmeshes.rpf",
+      "size": 6707512496,
+      "type": "file",
+      "hash": "blake3-256:71b658b6e4ec0f34883bc5739c9bc42572c04974929bef170f6fcc455c8a0726"
+    },
+    {
+      "path": "pack/core_bvh4/core_bvh4.rpf",
+      "size": 8297921520,
+      "type": "file",
+      "hash": "blake3-256:8bb05f346c43f78334336a247787dd6a8ed0f329417dd159db9e8eeefcdcd544"
+    },
+    {
+      "path": "pack/core_licenses/core_licenses_data.rpf",
+      "size": 13536,
+      "type": "file",
+      "hash": "blake3-256:b305d54bf2ceee39a2ae1acf5dfe5796fbe3c514d85ecc6a4c1564313811e32d"
+    },
+    {
+      "path": "pack/core_restofworld/core_restofworld.rpf",
+      "size": 1295760752,
+      "type": "file",
+      "hash": "blake3-256:84f825ede822af8eb1f4fef7e6623835a79bf1ef18fd8fc5ce76b167109b7ab6"
+    },
+    {
+      "path": "pack/core_restofworld/data/ttdb/peds/ttdb_peds.ttpf",
+      "size": 24529408,
+      "type": "file",
+      "hash": "blake3-256:b1dcb6223032dcf2cad1ffa89e27c071a862aad75de22da29c2369498aa3cc71"
+    },
+    {
+      "path": "pack/core_restofworld/data/ttdb/props/ttdb_props.ttpf",
+      "size": 35286784,
+      "type": "file",
+      "hash": "blake3-256:14d7ae75b2916501dd418685689b956d8d3d077e2a6b6e9edca7b1675bf482b8"
+    },
+    {
+      "path": "pack/core_restofworld/data/ttdb/textures_loose.ttpf",
+      "size": 21081856,
+      "type": "file",
+      "hash": "blake3-256:ae62c7c398032619b2e103497bfa893bfc88b76764905c8c0e56d1adbe9f296e"
+    },
+    {
+      "path": "pack/core_restofworld/data/ttdb/ui/ttdb_ui.ttpf",
+      "size": 4729600,
+      "type": "file",
+      "hash": "blake3-256:0a457cde8c46c2fa665221e3ff5aa7bbd97677f86a40e1252be5ac9dcb9e7664"
+    },
+    {
+      "path": "pack/core_restofworld/data/ttdb/vfx/ttdb_vfx.ttpf",
+      "size": 3129600,
+      "type": "file",
+      "hash": "blake3-256:6b1d845113093b1d7cb4a54ad3a07fe40299fcd98de4ff2fb339c59bf0999ed4"
+    },
+    {
+      "path": "pack/core_restofworld001/core_restofworld001.rpf",
+      "size": 791984,
+      "type": "file",
+      "hash": "blake3-256:722836f455a0bc043c56a171e7ee2cd4f0f1111821bd8b4ecc31c5074721813d"
+    },
+    {
+      "path": "pack/core_restofworld001/data/ttdb/ui/ttdb_ui.ttpf",
+      "size": 38656,
+      "type": "file",
+      "hash": "blake3-256:15d9f9f6386b403722a731462cd14e396a57f93d417e398791d55eaaf41a4dfd"
+    },
+    {
+      "path": "pack/shared_minigame000/data/ttdb/maps/ttdb_maps.ttpf",
+      "size": 193522176,
+      "type": "file",
+      "hash": "blake3-256:ebed79e3d1d0d61dc8d4ff6ff1de1863f897763629253b388ba64f9c6357d08a"
+    },
+    {
+      "path": "pack/shared_minigame000/data/ttdb/terrain/ttdb_terrain_image_based.ttpf",
+      "size": 1427712,
+      "type": "file",
+      "hash": "blake3-256:7051bba39bacf01d4d5971bbe330213b459e0b67fb874ed1afc3385165d910fe"
+    },
+    {
+      "path": "pack/shared_minigame000/shared_minigame000.rpf",
+      "size": 810581008,
+      "type": "file",
+      "hash": "blake3-256:bfad9e93918de6dd037e76c1d501c3d055b70b247be8ad6df1101cc301a4cdfd"
+    },
+    {
+      "path": "pack/shared_minigame000_bvh4/shared_minigame000_bvh4.rpf",
+      "size": 61987040,
+      "type": "file",
+      "hash": "blake3-256:479adaf619f6b69c203d130140dac2f265e71a85aa743d0e23315d5bb48bb06e"
+    },
+    {
+      "path": "pack/story000/data/ttdb/maps/ttdb_maps.ttpf",
+      "size": 697378560,
+      "type": "file",
+      "hash": "blake3-256:d8c4b2df55a08be262e2aac34788dec669530e091605d3c3d0c3407f15f79f4f"
+    },
+    {
+      "path": "pack/story000/data/ttdb/terrain/ttdb_terrain_image_based.ttpf",
+      "size": 222333440,
+      "type": "file",
+      "hash": "blake3-256:1c1ffa41e1578170ee43f8e6a437b97a6d9a04337867aa66a2d641ae2a4da3be"
+    },
+    {
+      "path": "pack/story000/data/ttdb/vfx/ttdb_vfx.ttpf",
+      "size": 3357184,
+      "type": "file",
+      "hash": "blake3-256:724058ad57dd0bc023cce6ff5c41b2c668f91231ef51f2233039213c94b0fd27"
+    },
+    {
+      "path": "pack/story000/story000.rpf",
+      "size": 20022508672,
+      "type": "file",
+      "hash": "blake3-256:6668d595c98ef7b002521cf0f8fb942e61cd65f96950a14941665f60bf13edef"
+    },
+    {
+      "path": "pack/story000/story000_script.rpf",
+      "size": 78023728,
+      "type": "file",
+      "hash": "blake3-256:f238786bbe82a200ae687adf87f1d516485dc1c273bb064ea69b0374ca6cfe4a"
+    },
+    {
+      "path": "pack/story000_bvh4/story000_bvh4.rpf",
+      "size": 5632,
+      "type": "file",
+      "hash": "blake3-256:65ba993e64a802cb3fe841d4668b38917bdd497f92d8361da6a4e39d134a1cbb"
+    },
+    {
+      "path": "pack/story000_restofworld/story000_restofworld.rpf",
+      "size": 198354992,
+      "type": "file",
+      "hash": "blake3-256:06ae8c736629af3c37b874730c5483ab7ad0f6634717f5fa97917cbba66bdb46"
+    },
+    {
+      "path": "packs.rpf",
+      "size": 4798213264,
+      "type": "file",
+      "hash": "blake3-256:9fa2db3e5849ffc0b3433edd89e623ec4227134f39761947c9e5f020b7ee8310"
+    },
+    {
+      "path": "resources.pri",
+      "size": 1152,
+      "type": "file",
+      "hash": "blake3-256:6d0200e2067b862abcb3b0f306a956f603ed5d0a6526d962a2dc039931537fe3"
+    },
+    {
+      "path": "script.rpf",
+      "size": 4358960,
+      "type": "file",
+      "hash": "blake3-256:41f2e7c31251f74b024b4056356e737dfa3fb647b2d84c22afd80843dc23c413"
+    },
+    {
+      "path": "shaders.rpf",
+      "size": 411695600,
+      "type": "file",
+      "hash": "blake3-256:2b023331518b1b7827aa7c9e478e78888c0d52c705fd980ddc04ae9ee14d20b5"
+    },
+    {
+      "path": "textures.rpf",
+      "size": 192585024,
+      "type": "file",
+      "hash": "blake3-256:f30908d81213939692a58aab1d9b8f2ef488d372cb69d0c739b77e1d6cd38939"
+    },
+    {
+      "path": "vccorlib140.dll",
+      "size": 336888,
+      "type": "file",
+      "hash": "blake3-256:f452bc2ac7e142329e0ccd5a990d6edce2783cf226abf5a0be582dc50aa03c46"
+    },
+    {
+      "path": "vcomp140.dll",
+      "size": 72176,
+      "type": "file",
+      "hash": "blake3-256:d95512cd543ff1d04631b524d7f0227f25430f330d3ab3304c1dd9c5fbde95bd"
+    },
+    {
+      "path": "vcruntime140.dll",
+      "size": 97776,
+      "type": "file",
+      "hash": "blake3-256:e8388c1df34bdb1823eb84f80edf4bbbcba14872706a013e37295020a25611a5"
+    },
+    {
+      "path": "vcruntime140_1.dll",
+      "size": 37848,
+      "type": "file",
+      "hash": "blake3-256:b3f52a5f64056847d150b41aaaad936c4f19cbe56cc4d9961d19318a97662434"
+    },
+    {
+      "path": "xbs_logo_150.png",
+      "size": 54536,
+      "type": "file",
+      "hash": "blake3-256:235802c8a7959009c22af29a341511a47c47b9be9f4c1235a7d2655ea417b48a"
+    },
+    {
+      "path": "xbs_logo_44.png",
+      "size": 7102,
+      "type": "file",
+      "hash": "blake3-256:f8305526a04f168f4d09dad6e37d927f1d719fec062981d446abec56c9678f8b"
+    },
+    {
+      "path": "xbs_logo_480.png",
+      "size": 404663,
+      "type": "file",
+      "hash": "blake3-256:4a4c95a2b304d0b95164729928d5508813e48c378073833a33e1bca8fe3b5598"
+    },
+    {
+      "path": "xbs_logo_store.png",
+      "size": 29356,
+      "type": "file",
+      "hash": "blake3-256:7c7bf05c03a6abde1a729413cffb3a65264bde7c5b394f306870887603fd5116"
+    },
+    {
+      "path": "xbs_splash.png",
+      "size": 2507194,
+      "type": "file",
+      "hash": "blake3-256:ad63fc8d13abfe056c596ef9216d2b6eda147f3a256b18e3e24742df17cd2dc0"
+    }
+  ],
+  "symlinks": [],
+  "dirs": [
+    "data",
+    "data/ttdb",
+    "data/ttdb/graphics",
+    "data/ttdb/interiors",
+    "data/ttdb/lighting",
+    "data/ttdb/maps",
+    "data/ttdb/peds",
+    "data/ttdb/props",
+    "data/ttdb/terrain",
+    "data/ttdb/ui",
+    "data/ttdb/vehicles",
+    "data/ttdb/vfx",
+    "data/ttdb/weapons",
+    "pack",
+    "pack/core_bvh4",
+    "pack/core_licenses",
+    "pack/core_restofworld",
+    "pack/core_restofworld/data",
+    "pack/core_restofworld/data/ttdb",
+    "pack/core_restofworld/data/ttdb/peds",
+    "pack/core_restofworld/data/ttdb/props",
+    "pack/core_restofworld/data/ttdb/ui",
+    "pack/core_restofworld/data/ttdb/vfx",
+    "pack/core_restofworld001",
+    "pack/core_restofworld001/data",
+    "pack/core_restofworld001/data/ttdb",
+    "pack/core_restofworld001/data/ttdb/ui",
+    "pack/shared_minigame000",
+    "pack/shared_minigame000/data",
+    "pack/shared_minigame000/data/ttdb",
+    "pack/shared_minigame000/data/ttdb/maps",
+    "pack/shared_minigame000/data/ttdb/terrain",
+    "pack/shared_minigame000_bvh4",
+    "pack/story000",
+    "pack/story000/data",
+    "pack/story000/data/ttdb",
+    "pack/story000/data/ttdb/maps",
+    "pack/story000/data/ttdb/terrain",
+    "pack/story000/data/ttdb/vfx",
+    "pack/story000_bvh4",
+    "pack/story000_restofworld"
+  ]
+}

@@ -1,6 +1,7 @@
 const std = @import("std");
 const Io = std.Io;
 const app = @import("GTA_Validator");
+const embeded = app.embeded;
 const Manifest = app.Manifest;
 
 pub fn run(init: std.process.Init, cli: *app.Cli) !void {
@@ -9,16 +10,21 @@ pub fn run(init: std.process.Init, cli: *app.Cli) !void {
 
     const io = init.io;
     const gpa = init.gpa;
+    const arena = init.arena.allocator();
 
     const args = try cli.getValidateArgs();
 
-    const manifest_json = try Io.Dir.cwd().readFileAlloc(io, args.manifest, gpa, .unlimited);
-    defer gpa.free(manifest_json);
+    var manifest_text: []const u8 = undefined;
+    if (args.manifest) |path| {
+        manifest_text = try Io.Dir.cwd().readFileAlloc(io, path, arena, .unlimited);
+    } else if (args.preset) |name| {
+        manifest_text = embeded.find(name) orelse return error.PresetNotFound;
+    }
 
     const parsed = std.json.parseFromSlice(
         Manifest,
         gpa,
-        manifest_json,
+        manifest_text,
         .{ .ignore_unknown_fields = true }, // Prevents errors on unmapped JSON keys
     ) catch |err| {
         std.log.err("Failed to parse manifest JSON", .{});
