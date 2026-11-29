@@ -4,19 +4,14 @@ const Io = std.Io;
 const Blake3 = std.crypto.hash.Blake3;
 const manifest = @import("manifest.zig");
 
-pub const ParallelError = error{
-    /// 工作线程数量必须至少为 1；该错误由扫描入口校验配置，不由工作线程池内部触发。
-    InvalidWorkers,
-    /// 分配线程句柄数组成功后，创建一个或多个系统工作线程失败。
-    UnableToSpawnWorkers,
-    /// 遍历发现的条目不是普通文件，或文件类型在统计和读取期间发生了不允许的变化。
-    InvalidScanEntry,
-    /// 文件读取期间发生大小变化、实际读取长度异常，或读取前后类型不再一致。
-    FileChanged,
-    /// 调用文件系统统计接口失败，无法确认读取前或读取后的文件状态。
-    UnableToStat,
-    /// 打开、读取或关闭文件所需的文件操作失败。
-    UnableToRead,
+pub const Error = Allocator.Error || error{
+    InvalidWorkers, // 无效工作线程数。
+    OperationCancelled, // 并行操作已取消。
+    UnableToSpawnWorkers, // 工作线程创建失败。
+    InvalidScanEntry, // 扫描条目无效。
+    FileChanged, // 文件已变化。
+    UnableToStat, // 文件无法统计。
+    UnableToRead, // 文件无法读取。
 };
 
 /// 每个文件任务保存独立的目录句柄、保留副本的 basename 和规范化相对路径。
@@ -42,6 +37,17 @@ pub const Context = struct {
     tasks: []const Task,
     slots: []Slot,
     cursor: std.atomic.Value(usize) = .init(0),
+    /// 原子标志供固定工作线程协作退出；线程不会被强制杀死。
+    /// 读取每个 64 KiB 块后检查一次，避免取消后继续哈希剩余内容。
+    cancelled: std.atomic.Value(bool) = .init(false),
+
+    pub fn cancel(self: *Context) void {
+        self.cancelled.store(true, .release);
+    }
+
+    pub fn isCancelled(self: *const Context) bool {
+        return self.cancelled.load(.acquire);
+    }
 };
 
 /// 固定数量的工作线程通过原子游标领取任务，任务数固定且不会为每个文件创建线程。
@@ -51,7 +57,7 @@ pub fn run(
     tasks: []const Task,
     slots: []Slot,
     workers: usize,
-) (ParallelError || Allocator.Error)!void {
+) Error!void {
     var context = Context{
         .allocator = allocator,
         .io = io,
@@ -77,22 +83,24 @@ pub fn run(
 }
 
 fn worker(context: *Context) void {
-    while (true) {
+    while (!context.isCancelled()) {
         const index = context.cursor.fetchAdd(1, .monotonic);
         if (index >= context.tasks.len) return;
 
         const task = context.tasks[index];
-        context.slots[index] = hashFile(context.allocator, context.io, task) catch |err| .{
-            .err = err,
+        context.slots[index] = hashFile(context, task) catch |err| block: {
+            // 致命错误发布停止标志，尚未开始的任务无需继续领取。
+            context.cancel();
+            break :block .{ .err = err };
         };
     }
 }
 
 fn hashFile(
-    allocator: Allocator,
-    io: Io,
+    context: *Context,
     task: Task,
-) (ParallelError || Allocator.Error)!Slot {
+) Error!Slot {
+    const io = context.io;
     const before = task.root_dir.statFile(io, task.relative, .{ .follow_symlinks = false }) catch {
         return error.UnableToStat;
     };
@@ -105,7 +113,22 @@ fn hashFile(
     defer file.close(io);
 
     std.log.info("Scanning: {s}", .{task.relative});
+    const digest = try readHash(context, io, file, before.size);
 
+    const after = file.stat(io) catch return error.UnableToStat;
+    if (after.size != before.size or after.kind != .file) return error.FileChanged;
+
+    return try buildFileSlot(context.allocator, task.relative, before.size, digest);
+}
+
+/// 每读取一个 64 KiB 块检查一次取消标志，再更新 BLAKE3 缓冲区。
+/// 返回后由 hashFile 的 defer 关闭文件，读取过程中分配的资源只有栈缓冲区。
+fn readHash(
+    context: *Context,
+    io: Io,
+    file: Io.File,
+    expected_size: u64,
+) Error![32]u8 {
     var hasher = Blake3.init(.{});
     var buffer: [64 * 1024]u8 = undefined;
     var read_total: u64 = 0;
@@ -115,22 +138,29 @@ fn hashFile(
             return error.UnableToRead;
         };
         if (read_count == 0) break;
+
         read_total += read_count;
+        if (context.isCancelled()) return error.OperationCancelled;
         hasher.update(buffer[0..read_count]);
     }
 
-    if (read_total != before.size) return error.FileChanged;
+    if (read_total != expected_size) return error.FileChanged;
+    var digest: [32]u8 = undefined;
+    hasher.final(&digest);
+    return digest;
+}
 
-    const after = file.stat(io) catch return error.UnableToStat;
-    if (after.size != before.size or after.kind != .file) return error.FileChanged;
-
-    const path = try allocator.dupe(u8, task.relative);
+/// 将原始摘要和路径转换为槽位条目；任何分配失败都会释放此前已成功分配的资源。
+fn buildFileSlot(
+    allocator: Allocator,
+    relative: []const u8,
+    size: u64,
+    digest: [32]u8,
+) Error!Slot {
+    const path = try allocator.dupe(u8, relative);
     errdefer allocator.free(path);
 
-    var hash_bytes: [32]u8 = undefined;
-    hasher.final(&hash_bytes);
-    const hex = std.fmt.bytesToHex(hash_bytes, .lower);
-
+    const hex = std.fmt.bytesToHex(digest, .lower);
     const hash = try allocator.alloc(u8, 75);
     errdefer allocator.free(hash);
     @memcpy(hash[0..11], "blake3-256:");
@@ -141,7 +171,7 @@ fn hashFile(
 
     return .{ .file = .{
         .path = path,
-        .size = before.size,
+        .size = size,
         .type = type_text,
         .hash = hash,
     } };

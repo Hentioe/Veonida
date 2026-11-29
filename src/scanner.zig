@@ -3,11 +3,11 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const relative_path = @import("relative_path.zig");
 const manifest_api = @import("manifest.zig");
-const scanner_parallel = @import("scanner_parallel.zig");
+const parallel = @import("parallel.zig");
 const scanner_glob = @import("scanner_glob.zig");
 const scanner_format = @import("scanner_format.zig");
 
-pub const ScanError = scanner_parallel.ParallelError || Allocator.Error || error{
+pub const ScanError = parallel.Error || error{
     /// 扫描过程中发现无法接受的文件类型或无法建立安全相对路径。
     InvalidScanEntry,
     /// 文件在统计和读取之间发生变化，或读取字节数与预期大小不一致。
@@ -80,7 +80,7 @@ pub fn scan(allocator: Allocator, io: Io, root_path: []const u8, excludes: []con
     };
     errdefer result.deinit(allocator);
 
-    var tasks: std.ArrayList(scanner_parallel.Task) = .empty;
+    var tasks: std.ArrayList(parallel.Task) = .empty;
     errdefer deinitTasks(allocator, &tasks);
 
     var walker = try root.walk(allocator);
@@ -108,15 +108,16 @@ pub fn scan(allocator: Allocator, io: Io, root_path: []const u8, excludes: []con
 
     const worker_count = @min(options.workers, tasks.items.len);
     if (worker_count > 0) {
-        const slots = try allocator.alloc(scanner_parallel.Slot, tasks.items.len);
+        const slots = try allocator.alloc(parallel.Slot, tasks.items.len);
         defer allocator.free(slots);
         @memset(slots, .{});
 
-        try scanner_parallel.run(allocator, io, tasks.items, slots, worker_count);
+        try parallel.run(allocator, io, tasks.items, slots, worker_count);
 
         // 所有槽位先检查错误，再开始合并，避免部分成功条目混入失败扫描结果。
         for (slots) |slot| {
             if (slot.err) |err| {
+                if (err == error.OperationCancelled) continue;
                 freeSlots(allocator, slots);
                 switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
@@ -151,7 +152,7 @@ fn appendDir(
     allocator: Allocator,
     result: *Result,
     relative: []const u8,
-    tasks: *std.ArrayList(scanner_parallel.Task),
+    tasks: *std.ArrayList(parallel.Task),
 ) !void {
     for (result.dirs.items) |dir| {
         if (std.mem.eql(u8, dir, relative)) {
@@ -181,7 +182,7 @@ fn appendSymlink(
     basename: [:0]const u8,
     relative: []const u8,
     result: *Result,
-    tasks: *std.ArrayList(scanner_parallel.Task),
+    tasks: *std.ArrayList(parallel.Task),
 ) !void {
     var target_buffer: [4096]u8 = undefined;
     const target_length = containing_dir.readLink(io, basename, &target_buffer) catch {
@@ -228,7 +229,7 @@ fn appendTask(
     allocator: Allocator,
     root_dir: Io.Dir,
     relative: []const u8,
-    tasks: *std.ArrayList(scanner_parallel.Task),
+    tasks: *std.ArrayList(parallel.Task),
     result: *Result,
 ) !void {
     for (result.dirs.items) |dir| {
@@ -256,14 +257,14 @@ fn appendTask(
     });
 }
 
-fn deinitTasks(allocator: Allocator, tasks: *std.ArrayList(scanner_parallel.Task)) void {
+fn deinitTasks(allocator: Allocator, tasks: *std.ArrayList(parallel.Task)) void {
     for (tasks.items) |task| {
         allocator.free(task.relative);
     }
     tasks.deinit(allocator);
 }
 
-fn freeSlots(allocator: Allocator, slots: []scanner_parallel.Slot) void {
+fn freeSlots(allocator: Allocator, slots: []parallel.Slot) void {
     for (slots) |slot| {
         if (slot.file) |file| {
             allocator.free(file.path);
