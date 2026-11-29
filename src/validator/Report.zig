@@ -1,5 +1,7 @@
 const std = @import("std");
+const Io = std.Io;
 const Allocator = std.mem.Allocator;
+const pt = @import("prettytable");
 const Self = @This();
 
 pub const IssueKind = enum {
@@ -58,6 +60,15 @@ pub const IssueSeverity = enum {
     fatal,
 };
 
+/// 单条验证结果保存规范化路径；链接目标变化同时保存期望值和实际值。
+pub const Issue = struct {
+    kind: IssueKind,
+    severity: IssueSeverity,
+    path: []const u8,
+    expected: ?[]const u8 = null,
+    actual: ?[]const u8 = null,
+};
+
 /// 报告状态由遍历所有 issue 得出：没有差异、只有非致命差异或包含致命差异。
 pub const Status = enum {
     /// 未发现任何 issue。
@@ -66,15 +77,6 @@ pub const Status = enum {
     non_fatal,
     /// 至少存在一个致命差异。
     invalid,
-};
-
-/// 单条验证结果保存规范化路径；链接目标变化同时保存期望值和实际值。
-pub const Issue = struct {
-    kind: IssueKind,
-    severity: IssueSeverity,
-    path: []const u8,
-    expected: ?[]const u8 = null,
-    actual: ?[]const u8 = null,
 };
 
 /// 验证报告由独立分配的字符串组成，可以脱离清单和目录遍历的生命周期。
@@ -100,9 +102,35 @@ pub fn status(self: *const Self) Status {
     return .non_fatal;
 }
 
-/// 布尔接口表示报告中不存在致命问题；仅有非致命 issue 时仍然有效。
-pub fn isValid(self: Self) bool {
-    return self.status() != .invalid;
+/// 打印前原地调整 issue 顺序，只影响表格展示，不改变报告状态或条目所有权。
+pub fn printTable(self: *Self, io: Io, gpa: Allocator) !void {
+    if (self.issues.items.len == 0) return;
+    var table = pt.Table.init(gpa);
+    defer table.deinit();
+
+    table.setFormat(pt.FORMAT_BORDERS_ONLY);
+    try table.setTitle(&.{ "Path", "Kind", "Severity" });
+    self.sortIssues();
+    for (self.issues.items) |issue| {
+        try table.addRow(&.{
+            issue.path,
+            @tagName(issue.kind),
+            @tagName(issue.severity),
+        });
+    }
+
+    try table.printStdout(io);
+}
+
+/// 致命 issue 排在前面，非致命 issue 排在后面；排序不改变条目所有权。
+pub fn sortIssues(self: *Self) void {
+    std.mem.sort(Issue, self.issues.items, {}, compareIssues);
+}
+
+/// 致命条目优先；枚举比较将非致命差异自然放到致命差异之后。
+fn compareIssues(_: void, left: Issue, right: Issue) bool {
+    if (left.severity == right.severity) return false;
+    return left.severity == .fatal;
 }
 
 /// 文本复制到独立缓冲区；errdefer 会释放已成功分配的字段，避免悬空指针。

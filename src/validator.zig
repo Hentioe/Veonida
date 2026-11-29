@@ -13,7 +13,6 @@ pub const IssueKind = Report.IssueKind;
 pub const IssueSeverity = Report.IssueSeverity;
 pub const Issue = Report.Issue;
 pub const ReportStatus = Report.Status;
-const appendIssue = Report.appendIssue;
 
 pub const Error = Allocator.Error || Manifest.ValidationError || parallel.Error || error{
     /// 并行工作线程数无效。

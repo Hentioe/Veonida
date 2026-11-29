@@ -34,20 +34,14 @@ pub fn run(init: std.process.Init, cli: *app.Cli) !void {
     defer report.deinit(gpa);
 
     switch (report.status()) {
-        .valid => std.log.info("{s}{s}✓{s} All validations passed", .{ BOLD, GREEN, RESET }),
+        .valid => std.log.info("{s}{s}✔{s} All validations passed", .{ BOLD, GREEN, RESET }),
         .non_fatal => {
-            std.log.warn("{s}{s}!{s} Found non-fatal issues:", .{ BOLD, YELLOW, RESET });
-            // todo: 输出为表格
-            for (report.issues.items) |issue| {
-                std.log.warn("  - {s} ({t})", .{ issue.path, issue.kind });
-            }
+            std.log.warn("{s}{s}!{s} Found issues:", .{ BOLD, YELLOW, RESET });
+            try report.printTable(io, gpa);
         },
         .invalid => {
-            std.log.err("{s}{s}✗{s} Validation failed due to fatal issues:", .{ BOLD, RED, RESET });
-            // todo: 输出为表格
-            for (report.issues.items) |issue| {
-                std.log.err("  - {s} ({t})", .{ issue.path, issue.kind });
-            }
+            std.log.err("{s}{s}✘{s} Validation failed:", .{ BOLD, RED, RESET });
+            try report.printTable(io, gpa);
         },
     }
 }

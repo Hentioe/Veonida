@@ -16,6 +16,10 @@
             .url = "git+https://github.com/xcaeser/libglob#5a9428fe0fdc394e8cfb83eb41d37bea78665b29",
             .hash = "libglob-0.3.0-mm_32r07AAC56Mo-zfb7GxNMTv3Q-WNyahxrIIVCf9Fv",
         },
+        .prettytable = .{
+            .url = "git+https://github.com/dying-will-bullet/prettytable-zig#02eff955601205a6718a9520a605f5a3a2b991cb",
+            .hash = "prettytable-0.6.0-eV_JBGm9AQBN5urJC3_40fK3eD0MdxP7L3cDscewoLBt",
+        },
     },
     .paths = .{
         "build.zig",

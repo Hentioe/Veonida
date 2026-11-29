@@ -42,14 +42,7 @@ test "validator accepts a matching fixture manifest" {
     );
     defer report.deinit(std.testing.allocator);
 
-    // 打印意外状态只用于诊断测试夹具或实现回归，不改变测试成功判定。
-    if (!report.isValid()) {
-        for (report.issues.items) |issue| {
-            std.debug.print("unexpected issue: {any} {s}\n", .{ issue.kind, issue.path });
-        }
-    }
     try std.testing.expect(report.status() == .valid);
-    try std.testing.expect(report.isValid());
 }
 
 // 缺失目录和新增条目只属于非致命差异，报告状态应为 NonFatal 且布尔接口仍然有效。
@@ -81,7 +74,6 @@ test "validator reports non-fatal status for missing and added entries" {
     defer report.deinit(std.testing.allocator);
 
     try std.testing.expect(report.status() == .non_fatal);
-    try std.testing.expect(report.isValid());
 }
 
 // 将 Game.exe 的期望尺寸故意改为 1 字节；真实文件仍为 32 字节。
@@ -147,7 +139,6 @@ test "validator reports file size mismatch" {
     }
     try std.testing.expect(found_size_mismatch);
     try std.testing.expect(report.status() == .invalid);
-    try std.testing.expect(!report.isValid());
 }
 
 // 摘要错误与尺寸错误都属于致命差异，但该测试使用真实尺寸，确保只有并行哈希才能触发。
@@ -207,7 +198,42 @@ test "validator reports fatal file hash mismatch" {
     }
     try std.testing.expect(found_hash_mismatch);
     try std.testing.expect(report.status() == .invalid);
-    try std.testing.expect(!report.isValid());
+}
+
+// 报告同时包含致命和非致命 issue 时，表格展示必须先列出致命差异。
+test "report sorts fatal issues before non-fatal issues" {
+    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    defer std.testing.allocator.free(root_hash);
+
+    const manifest = gta.Manifest{
+        .format = gta.Manifest.format_version,
+        .game = "GTA",
+        .version = "1.0.0",
+        .platform = "windows-x64",
+        .root_hash = root_hash,
+        .excludes = &.{},
+        .files = &.{},
+        .dirs = &.{},
+    };
+
+    var report = try gta.validator.validate(
+        std.testing.allocator,
+        std.testing.io,
+        manifest,
+        "tests/fixtures/game",
+        .{},
+    );
+    defer report.deinit(std.testing.allocator);
+
+    try report.appendIssue(std.testing.allocator, .file_added, "added.txt", null, null);
+    try report.appendIssue(std.testing.allocator, .file_size_mismatch, "changed.txt", null, null);
+    report.sortIssues();
+
+    var saw_non_fatal = false;
+    for (report.issues.items) |issue| {
+        if (issue.severity == .non_fatal) saw_non_fatal = true;
+        if (issue.severity == .fatal) try std.testing.expect(!saw_non_fatal);
+    }
 }
 
 // worker 参数为零时必须在清单校验和目录遍历前失败，不能由任务数量推导出线程数。
