@@ -23,7 +23,7 @@ test "validator accepts a matching fixture manifest" {
 
     const manifest = gta.Manifest{
         .format = gta.Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
         .root_hash = "blake3-256:1e82c6610c4d9ee9de1e7734a72066d196a8eced1379b7d539e38555d35c62a6",
@@ -54,7 +54,7 @@ test "validator reports non-fatal status for missing and added entries" {
     const dirs = [_][]const u8{"missing-directory"};
     const manifest = gta.Manifest{
         .format = gta.Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -109,7 +109,7 @@ test "validator reports file size mismatch" {
 
     const manifest = gta.Manifest{
         .format = gta.Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -168,7 +168,7 @@ test "validator reports fatal file hash mismatch" {
 
     const manifest = gta.Manifest{
         .format = gta.Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -207,7 +207,7 @@ test "report sorts fatal issues before non-fatal issues" {
 
     const manifest = gta.Manifest{
         .format = gta.Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -243,7 +243,7 @@ test "validator rejects zero workers" {
 
     const manifest = gta.Manifest{
         .format = gta.Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
         .root_hash = root_hash,

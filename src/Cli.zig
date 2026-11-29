@@ -11,8 +11,12 @@ pub const SubCommands = enum {
 
 const scan_params = clap.parseParamsComptime(
     \\<str>                     Root path to scan.
-    \\-o, --output <str>        Write the manifest JSON to a file.
+    \\-n, --name <str>          Name of the scan.
+    \\-p, --platform <str>      Platform of the scan.
+    \\-v, --version <str>       Version of the scan.
+    \\-s, --source <str>        Source of the scan.
     \\-e, --exclude <str>...    Exclude matching files or directories.
+    \\-o, --output <str>        Path to write the scan output.
     \\--workers <usize>         Number of scan workers.
     \\-h, --help                Display this help and exit.
     \\
@@ -42,8 +46,12 @@ const ValidateRes = clap.ResultEx(clap.Help, &validate_params, clap.parsers.defa
 
 pub const ScanArgs = struct {
     root_path: []const u8,
-    output: ?[]const u8,
+    name: []const u8,
+    platform: []const u8,
+    version: []const u8,
+    source: []const u8,
     excludes: []const []const u8,
+    output: ?[]const u8,
     workers: usize,
 };
 
@@ -158,6 +166,22 @@ pub fn getScanArgs(self: *const Self) !ScanArgs {
     return .{
         .root_path = res.positionals[0] orelse {
             std.log.err("Missing root path for scan", .{});
+            return error.BadScanArgs;
+        },
+        .name = res.args.name orelse {
+            std.log.err("Missing name for scan", .{});
+            return error.BadScanArgs;
+        },
+        .platform = res.args.platform orelse {
+            std.log.err("Missing platform for scan", .{});
+            return error.BadScanArgs;
+        },
+        .version = res.args.version orelse {
+            std.log.err("Missing version for scan", .{});
+            return error.BadScanArgs;
+        },
+        .source = res.args.source orelse {
+            std.log.err("Missing source for scan", .{});
             return error.BadScanArgs;
         },
         .output = res.args.output,

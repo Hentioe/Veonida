@@ -44,9 +44,12 @@ pub const SymlinkEntry = struct {
 /// 内置清单的顶层结构；数组的所有权由 std.json.Parsed 管理。
 /// 调用方应在校验完成后才使用 parsed.value，因为校验同时检查格式安全边界。
 format: u32,
-game: []const u8,
-version: []const u8,
+/// 清单标识的游戏或产品名称，负责区分同一平台下的不同目标。
+name: []const u8,
 platform: []const u8,
+version: []const u8,
+/// 清单来源标记；缺省为空字符串，既兼容旧构造，也不会让 JSON 序列化失败。
+source: []const u8 = "",
 root_hash: []const u8,
 excludes: []const []const u8,
 files: []const FileEntry,
@@ -59,12 +62,15 @@ pub fn jsonStringify(self: @This(), jw: anytype) !void {
 
     try jw.objectField("format");
     try jw.write(self.format);
-    try jw.objectField("game");
-    try jw.write(self.game);
-    try jw.objectField("version");
-    try jw.write(self.version);
+    try jw.objectField("name");
+    try jw.write(self.name);
     try jw.objectField("platform");
     try jw.write(self.platform);
+    try jw.objectField("version");
+    try jw.write(self.version);
+    try jw.objectField("source");
+    try jw.write(self.source);
+
     try jw.objectField("root_hash");
     try jw.write(self.root_hash);
 

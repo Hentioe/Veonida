@@ -8,20 +8,20 @@ test "parse accepts a valid manifest" {
     const root_hash = try merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const json = try std.fmt.allocPrint(std.testing.allocator, "{{\"format\":1,\"game\":\"GTA\",\"version\":\"1.0.0\",\"platform\":\"windows-x64\",\"root_hash\":\"{s}\",\"excludes\":[\"*.log\"],\"files\":[],\"dirs\":[\"data\"]}}", .{root_hash});
+    const json = try std.fmt.allocPrint(std.testing.allocator, "{{\"format\":1,\"name\":\"GTA\",\"version\":\"1.0.0\",\"platform\":\"windows-x64\",\"root_hash\":\"{s}\",\"excludes\":[\"*.log\"],\"files\":[],\"dirs\":[\"data\"]}}", .{root_hash});
     defer std.testing.allocator.free(json);
 
     var parsed = try Manifest.parse(std.testing.allocator, json);
     defer parsed.deinit();
 
     try std.testing.expectEqual(Manifest.format_version, parsed.value.format);
-    try std.testing.expectEqualStrings("GTA", parsed.value.game);
+    try std.testing.expectEqualStrings("GTA", parsed.value.name);
 }
 
 test "root hash mismatch is rejected" {
     const manifest = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = "blake3-256:0000000000000000000000000000000000000000000000000000000000000000",
@@ -40,7 +40,7 @@ test "root hash mismatch is rejected" {
 
 test "parse rejects unsafe file path and unknown type" {
     const json =
-        "{\"format\":1,\"game\":\"GTA\",\"version\":\"1\",\"platform\":\"windows-x64\"," ++
+        "{\"format\":1,\"name\":\"GTA\",\"version\":\"1\",\"platform\":\"windows-x64\"," ++
         "\"root_hash\":\"blake3-256:0000000000000000000000000000000000000000000000000000000000000000\"," ++
         "\"excludes\":[],\"files\":[{\"path\":\"data/../Game.exe\",\"size\":1,\"type\":\"file\",\"hash\":\"blake3-256:1111111111111111111111111111111111111111111111111111111111111111\"}],\"dirs\":[]}";
 
@@ -50,7 +50,7 @@ test "parse rejects unsafe file path and unknown type" {
 test "unsupported format is rejected" {
     const manifest = Manifest{
         .format = 2,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = "blake3-256:0000000000000000000000000000000000000000000000000000000000000000",
@@ -71,7 +71,7 @@ test "digest validation rejects prefix length and hex mistakes" {
     for (invalid_digests) |digest| {
         const manifest = Manifest{
             .format = Manifest.format_version,
-            .game = "GTA",
+            .name = "GTA",
             .version = "1",
             .platform = "windows-x64",
             .root_hash = digest,
@@ -87,7 +87,7 @@ test "digest validation rejects prefix length and hex mistakes" {
     @memset(invalid_hex[11..], 'g');
     const manifest = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = &invalid_hex,
@@ -104,7 +104,7 @@ test "file type and file paths are validated independently" {
 
     const unknown_type = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -121,7 +121,7 @@ test "file type and file paths are validated independently" {
 
     const unsafe_path = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -144,7 +144,7 @@ test "file entries must be sorted and unique" {
     const valid_hash = "blake3-256:1111111111111111111111111111111111111111111111111111111111111111";
     const duplicate = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -159,14 +159,13 @@ test "file entries must be sorted and unique" {
 
     const unsorted = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
         .excludes = &.{},
         .files = &.{
-            .{ .path = "B.exe", .size = 1, .type = "file", .hash = valid_hash },
-            .{ .path = "A.exe", .size = 1, .type = "file", .hash = valid_hash },
+            .{ .path = "B.exe", .size = 1, .type = "file", .hash = valid_hash }, .{ .path = "A.exe", .size = 1, .type = "file", .hash = valid_hash },
         },
         .dirs = &.{},
     };
@@ -179,7 +178,7 @@ test "directory entries must be sorted and unique" {
 
     const duplicate = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -191,7 +190,7 @@ test "directory entries must be sorted and unique" {
 
     const unsorted = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = root_hash,
@@ -210,7 +209,7 @@ test "exclude patterns reject unsafe forms" {
     for (invalid_patterns) |pattern| {
         const manifest = Manifest{
             .format = Manifest.format_version,
-            .game = "GTA",
+            .name = "GTA",
             .version = "1",
             .platform = "windows-x64",
             .root_hash = root_hash,
@@ -237,7 +236,7 @@ test "root hash comparison ignores hex case" {
 
     const manifest = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1",
         .platform = "windows-x64",
         .root_hash = upper_hash,

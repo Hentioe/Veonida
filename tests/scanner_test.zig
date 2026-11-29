@@ -92,9 +92,10 @@ test "scan fixture with exclusions and symlinks" {
 
     const manifest = Manifest{
         .format = Manifest.format_version,
-        .game = "GTA",
+        .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
+        .source = "test",
         .root_hash = result.root_hash.?,
         .excludes = &excludes,
         .files = result.files.items,

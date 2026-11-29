@@ -1,8 +1,9 @@
 {
   "format": 1,
-  "game": "GTA",
-  "version": "1.0.0",
-  "platform": "windows-x64",
+  "name": "test",
+  "platform": "linux",
+  "version": "0.0.1",
+  "source": "dev",
   "root_hash": "blake3-256:1e82c6610c4d9ee9de1e7734a72066d196a8eced1379b7d539e38555d35c62a6",
   "excludes": [
     "saves/**",
