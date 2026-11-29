@@ -10,7 +10,13 @@ pub fn run(init: std.process.Init, cli: *validator.Cli) !void {
     const args = try cli.getScanArgs();
 
     const excludes = if (args.excludes.len > 0) args.excludes else &DEFAULT_EXCLUDES;
-    var result = try validator.scanner.scan(init.gpa, init.io, args.root_path, excludes);
+    var result = try validator.scanner.scan(
+        init.gpa,
+        init.io,
+        args.root_path,
+        excludes,
+        .{ .workers = args.workers },
+    );
     defer result.deinit(init.gpa);
 
     const root_hash = result.root_hash orelse return error.RootHashUnavailable;

@@ -12,6 +12,7 @@ const scan_params = clap.parseParamsComptime(
     \\<str>                  Root path to scan.
     \\-o, --output <str>     Write the manifest JSON to a file.
     \\-e, --exclude <str>... Exclude matching files or directories.
+    \\--workers <usize>        Number of scan workers.
     \\-h, --help             Display this help and exit.
     \\
 );
@@ -33,6 +34,7 @@ pub const ScanArgs = struct {
     root_path: []const u8,
     output: ?[]const u8,
     excludes: []const []const u8,
+    workers: usize,
 };
 
 io: Io,
@@ -118,5 +120,6 @@ pub fn getScanArgs(self: *const Self) !ScanArgs {
         },
         .output = res.args.output,
         .excludes = res.args.exclude,
+        .workers = res.args.workers orelse 1,
     };
 }

@@ -3,12 +3,47 @@ const gta = @import("GTA_Validator");
 const scanner = gta.scanner;
 const manifest_api = gta.manifest;
 
+test "parallel scan matches default scan" {
+    const io = std.testing.io;
+    const excludes = [_][]const u8{ "*.log", "saves/**" };
+
+    var sequential = try scanner.scan(std.testing.allocator, io, "tests/fixtures/game", &excludes, .{});
+    defer sequential.deinit(std.testing.allocator);
+
+    var parallel = try scanner.scan(
+        std.testing.allocator,
+        io,
+        "tests/fixtures/game",
+        &excludes,
+        .{ .workers = 2 },
+    );
+    defer parallel.deinit(std.testing.allocator);
+
+    try std.testing.expectEqual(sequential.files.items.len, parallel.files.items.len);
+    for (sequential.files.items, parallel.files.items) |expected, actual| {
+        try std.testing.expectEqualStrings(expected.path, actual.path);
+        try std.testing.expectEqual(expected.size, actual.size);
+        try std.testing.expectEqualStrings(expected.hash, actual.hash);
+    }
+    try std.testing.expectEqualStrings(sequential.root_hash.?, parallel.root_hash.?);
+}
+
+test "zero scan workers is rejected" {
+    const io = std.testing.io;
+    const excludes = [_][]const u8{};
+
+    try std.testing.expectError(
+        error.InvalidWorkers,
+        scanner.scan(std.testing.allocator, io, "tests/fixtures/game", &excludes, .{ .workers = 0 }),
+    );
+}
+
 test "scan fixture with exclusions and symlinks" {
     const io = std.testing.io;
     const excludes = [_][]const u8{ "*.log", "saves/**" };
 
     // 固定夹具的字节内容不得变化，因此扫描结果可精确覆盖文件、链接和目录行为。
-    var result = try scanner.scan(std.testing.allocator, io, "tests/fixtures/game", &excludes);
+    var result = try scanner.scan(std.testing.allocator, io, "tests/fixtures/game", &excludes, .{});
     defer result.deinit(std.testing.allocator);
 
     const expected_files = [_]struct {
