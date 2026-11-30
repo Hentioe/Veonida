@@ -7,6 +7,7 @@ const Self = @This();
 pub const SubCommands = enum {
     scan,
     validate,
+    blake3,
 };
 
 const scan_params = clap.parseParamsComptime(
@@ -31,6 +32,12 @@ const validate_params = clap.parseParamsComptime(
     \\
 );
 
+const blake3_params = clap.parseParamsComptime(
+    \\<str>                     File path to compute the Blake3 hash for.
+    \\-h, --help                Display this help and exit.
+    \\
+);
+
 const main_params = clap.parseParamsComptime(
     \\-h, --help                Display this help and exit.
     \\<command>
@@ -44,6 +51,7 @@ const main_parsers = .{
 const MainRes = clap.ResultEx(clap.Help, &main_params, &main_parsers);
 const ScanRes = clap.ResultEx(clap.Help, &scan_params, clap.parsers.default);
 const ValidateRes = clap.ResultEx(clap.Help, &validate_params, clap.parsers.default);
+const Blake3Res = clap.ResultEx(clap.Help, &blake3_params, clap.parsers.default);
 
 pub const ScanArgs = struct {
     root_path: []const u8,
@@ -63,16 +71,22 @@ pub const ValidateArgs = struct {
     workers: usize,
 };
 
+pub const Blake3Args = struct {
+    file_path: []const u8,
+};
+
 io: Io,
 allocator: Allocator,
 args_iter: std.process.Args.Iterator,
 main_res: MainRes,
 scan_res: ?ScanRes = null,
 validate_res: ?ValidateRes = null,
+blake3_res: ?Blake3Res = null,
 
 pub fn deinit(self: *Self) void {
     if (self.scan_res) |*r| r.deinit();
     if (self.validate_res) |*r| r.deinit();
+    if (self.blake3_res) |*r| r.deinit();
     self.main_res.deinit();
     self.args_iter.deinit();
     self.* = undefined;
@@ -127,6 +141,19 @@ pub fn parseValidate(self: *Self) !void {
     self.validate_res = res;
 }
 
+pub fn parseBlake3(self: *Self) !void {
+    var diag: clap.Diagnostic = .{};
+    const res = clap.parseEx(clap.Help, &blake3_params, clap.parsers.default, &self.args_iter, .{
+        .diagnostic = &diag,
+        .allocator = self.allocator,
+    }) catch |err| {
+        try diag.reportToFile(self.io, .stderr(), err);
+        return err; // propagate error
+    };
+
+    self.blake3_res = res;
+}
+
 pub fn subcommand(self: *const Self) ?SubCommands {
     return self.main_res.positionals[0];
 }
@@ -149,6 +176,13 @@ pub fn isValidateHelp(self: *const Self) bool {
     return false;
 }
 
+pub fn isBlake3Help(self: *const Self) bool {
+    if (self.blake3_res) |r| {
+        return r.args.help != 0;
+    }
+    return false;
+}
+
 pub fn help(self: *const Self) !void {
     try clap.helpToFile(self.io, .stderr(), clap.Help, &main_params, .{});
 }
@@ -159,6 +193,10 @@ pub fn scanHelp(self: *const Self) !void {
 
 pub fn validateHelp(self: *const Self) !void {
     try clap.helpToFile(self.io, .stderr(), clap.Help, &validate_params, .{});
+}
+
+pub fn blake3Help(self: *const Self) !void {
+    try clap.helpToFile(self.io, .stderr(), clap.Help, &blake3_params, .{});
 }
 
 pub fn getScanArgs(self: *const Self) !ScanArgs {
@@ -210,5 +248,17 @@ pub fn getValidateArgs(self: *const Self) !ValidateArgs {
         .preset = res.args.preset,
         .manifest = res.args.manifest,
         .workers = res.args.workers orelse 1,
+    };
+}
+
+pub fn getBlake3Args(self: *const Self) !Blake3Args {
+    std.debug.assert(self.blake3_res != null);
+    const res = self.blake3_res.?;
+
+    return .{
+        .file_path = res.positionals[0] orelse {
+            std.log.err("Missing file path for blake3", .{});
+            return error.BadBlake3Args;
+        },
     };
 }

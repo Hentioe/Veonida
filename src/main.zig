@@ -18,5 +18,6 @@ pub fn main(init: std.process.Init) !void {
     switch (command) {
         .scan => try features.scan.run(init, &cli),
         .validate => try features.validate.run(init, &cli),
+        .blake3 => try features.blake3.run(init, &cli),
     }
 }
