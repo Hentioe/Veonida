@@ -1,3 +1,5 @@
 tasks {
+    build:windows "zig build --release=small -Dtarget=x86_64-windows"
     install "zig build --release=safe install --prefix ~/.local"
+    clean "rm -r .zig-cache/ zig-out/ zig-pkg/"
 }
