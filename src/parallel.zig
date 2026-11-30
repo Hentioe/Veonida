@@ -41,24 +41,57 @@ pub const Slot = struct {
     hash_mismatch: bool = false,
 };
 
+/// 进度回调只接收已经归一化到 [0, 100] 的百分比，不暴露内部任务计数。
+pub const ProgressCallback = *const fn (*anyopaque, u8) void;
+
+/// 并行任务的进度通知：先知道扫描总数，开始时为 0%，每完成一个文件就更新一次。
+/// 百分比使用公式：已完成文件数 × 100 ÷ 总文件数。
+pub const Progress = struct {
+    callback: ProgressCallback,
+    context: *anyopaque,
+};
+
+/// 可由调用线程外部设置的协作取消标志；工作线程只在安全读取边界停止。
+/// 验证器和扫描器共用这一类型，调用方无需依赖内部线程池实现。
+pub const Cancellation = struct {
+    cancelled: std.atomic.Value(bool) = .init(false),
+
+    /// 发布取消标志；已在读取中的线程会在下一个 64 KiB 缓冲区边界退出。
+    pub fn cancel(self: *Cancellation) void {
+        self.cancelled.store(true, .release);
+    }
+
+    /// 使用 acquire/load 配对读取取消标志，确保看到外部线程发布的最新状态。
+    pub fn isCancelled(self: *const Cancellation) bool {
+        return self.cancelled.load(.acquire);
+    }
+
+    /// 开始新任务前清除上一次取消状态，复用同一取消对象不会遗留停止请求。
+    pub fn reset(self: *Cancellation) void {
+        self.cancelled.store(false, .release);
+    }
+};
+
 pub const Context = struct {
     allocator: Allocator,
     io: Io,
     tasks: []const Task,
     slots: []Slot,
     cursor: std.atomic.Value(usize) = .init(0),
-    /// 原子标志供固定工作线程协作退出；线程不会被强制杀死。
+    completed: std.atomic.Value(usize) = .init(0),
+    progress: ?Progress = null,
+    /// 原子标志供固定工作线程和外部调用方协作退出；线程不会被强制杀死。
     /// 读取每个 64 KiB 块后检查一次，避免取消后继续哈希剩余内容。
-    cancelled: std.atomic.Value(bool) = .init(false),
+    cancelled: *Cancellation,
 
     /// 设置取消标志后，尚未开始读取或尚未领取任务的线程会停止，不强制终止线程。
     pub fn cancel(self: *Context) void {
-        self.cancelled.store(true, .release);
+        self.cancelled.cancel();
     }
 
     /// 使用 acquire/load 配对读取取消标志，确保线程看到其他线程发布的致命状态。
     pub fn isCancelled(self: *const Context) bool {
-        return self.cancelled.load(.acquire);
+        return self.cancelled.isCancelled();
     }
 };
 
@@ -69,9 +102,16 @@ pub fn run(
     tasks: []const Task,
     slots: []Slot,
     workers: usize,
+    cancellation: ?*Cancellation,
+    progress: ?Progress,
 ) Error!void {
     // 0 工作线程不能消费任务；必须在分配线程切片前拒绝该参数。
     if (workers == 0) return error.InvalidWorkers;
+
+    // 调用方未提供取消对象时创建内部对象；内部致命错误仍可复用同一退出机制。
+    var own_cancellation = Cancellation{};
+    const cancellation_state = cancellation orelse &own_cancellation;
+    if (cancellation_state.isCancelled()) return error.OperationCancelled;
 
     // 所有线程共享同一个游标、取消标志和槽位数组，任务只按原子游标领取。
     var context = Context{
@@ -79,7 +119,14 @@ pub fn run(
         .io = io,
         .tasks = tasks,
         .slots = slots,
+        .progress = progress,
+        .cancelled = cancellation_state,
     };
+
+    // 已知任务总数后，任务池开始前报告 0%；每个任务完成时重新计算已完成与总数的百分比。
+    if (context.progress) |progress_handler| {
+        progress_handler.callback(progress_handler.context, 0);
+    }
 
     // 固定线程切片只受调用方指定的 workers 限制，不使用任务总数推导线程数。
     var threads: []std.Thread = try allocator.alloc(std.Thread, workers);
@@ -117,6 +164,17 @@ fn worker(context: *Context) void {
         };
         // 槽位索引由任务索引决定，合并阶段可以按确定顺序读取，不依赖线程完成顺序。
         context.slots[index] = slot;
+
+        // 任务完成后通知调用方；线程池内部用原子计数保证回调进度不会倒退。
+        const completed = context.completed.fetchAdd(1, .monotonic) + 1;
+        if (context.progress) |progress| {
+            const percent = if (context.tasks.len == 0)
+                @as(u8, 100)
+            else
+                @as(u8, @intCast((completed * 100) / context.tasks.len));
+            progress.callback(progress.context, @min(percent, 100));
+        }
+
         if (slot.hash_mismatch) {
             // 哈希差异与 I/O 错误一样致命，但需要槽位保留路径对应关系供验证器汇总报告。
             context.cancel();

@@ -76,6 +76,36 @@ test "validator reports non-fatal status for missing and added entries" {
     try std.testing.expect(report.status() == .non_fatal);
 }
 
+// 外部取消对象可以在验证线程启动前就被置位；验证器必须直接返回取消错误而不读取目录。
+test "validator honours pre-start cancellation" {
+    const io = std.testing.io;
+    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    defer std.testing.allocator.free(root_hash);
+
+    const manifest = gta.Manifest{
+        .format = gta.Manifest.format_version,
+        .name = "GTA",
+        .version = "1.0.0",
+        .platform = "windows-x64",
+        .root_hash = root_hash,
+        .excludes = &.{},
+        .files = &.{},
+        .symlinks = &.{},
+        .dirs = &.{},
+    };
+
+    var cancellation = gta.validator.Cancellation{};
+    cancellation.cancel();
+
+    try std.testing.expectError(error.OperationCancelled, gta.validator.validate(
+        std.testing.allocator,
+        io,
+        manifest,
+        "tests/fixtures/game",
+        .{ .cancellation = &cancellation },
+    ));
+}
+
 // 将 Game.exe 的期望尺寸故意改为 1 字节；真实文件仍为 32 字节。
 // 该测试验证尺寸优先于哈希，即使摘要恰好来自真实内容，也只能报告尺寸不一致。
 test "validator reports file size mismatch" {
@@ -235,6 +265,55 @@ test "report sorts fatal issues before non-fatal issues" {
         if (issue.severity == .fatal) try std.testing.expect(!saw_non_fatal);
     }
 }
+
+test "validator reports normalized monotonic progress" {
+    const io = std.testing.io;
+    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    defer std.testing.allocator.free(root_hash);
+
+    const manifest = gta.Manifest{
+        .format = gta.Manifest.format_version,
+        .name = "GTA",
+        .version = "1.0.0",
+        .platform = "windows-x64",
+        .root_hash = root_hash,
+        .excludes = &.{},
+        .files = &.{},
+        .dirs = &.{},
+    };
+
+    var progress = ProgressRecorder{};
+    var report = try gta.validator.validate(
+        std.testing.allocator,
+        io,
+        manifest,
+        "tests/fixtures/game",
+        .{
+            .progress = .{
+                .callback = ProgressRecorder.callback,
+                .context = @ptrCast(&progress),
+            },
+        },
+    );
+    defer report.deinit(std.testing.allocator);
+
+    try std.testing.expect(progress.count >= 1);
+    try std.testing.expect(progress.last == 100);
+    try std.testing.expect(progress.monotonic);
+}
+
+const ProgressRecorder = struct {
+    count: usize = 0,
+    last: u8 = 0,
+    monotonic: bool = true,
+
+    fn callback(ctx: *anyopaque, percent: u8) void {
+        const self: *ProgressRecorder = @ptrCast(@alignCast(ctx));
+        if (self.count > 0 and percent < self.last) self.monotonic = false;
+        self.last = percent;
+        self.count += 1;
+    }
+};
 
 // worker 参数为零时必须在清单校验和目录遍历前失败，不能由任务数量推导出线程数。
 test "validator rejects zero workers" {

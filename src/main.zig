@@ -14,7 +14,7 @@ pub fn main(init: std.process.Init) !void {
 
     if (cli.isHelp()) return cli.help();
 
-    const command = cli.subcommand() orelse return error.MissingCommand;
+    const command = cli.subcommand() orelse return validator.app.run(init);
     switch (command) {
         .scan => try features.scan.run(init, &cli),
         .validate => try features.validate.run(init, &cli),

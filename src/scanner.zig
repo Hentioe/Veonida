@@ -112,7 +112,7 @@ pub fn scan(allocator: Allocator, io: Io, root_path: []const u8, excludes: []con
         defer allocator.free(slots);
         @memset(slots, .{});
 
-        try parallel.run(allocator, io, tasks.items, slots, worker_count);
+        try parallel.run(allocator, io, tasks.items, slots, worker_count, null, null);
 
         // 所有槽位先检查错误，再开始合并，避免部分成功条目混入失败扫描结果。
         for (slots) |slot| {

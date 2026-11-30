@@ -28,8 +28,24 @@ pub const Error = Allocator.Error || Manifest.ValidationError || parallel.Error 
 };
 
 /// 验证并行参数由调用方显式提供，不根据清单条目数量推算线程数。
+/// 进度回调用已完成文件数和待扫描文件总数表达实际工作量，不携带任何阶段百分比。
+pub const ProgressCallback = *const fn (*anyopaque, u8) void;
+
+/// 回调和回调上下文必须成组传递，调用方无需维护两个可能失配的字段。
+pub const Progress = struct {
+    callback: ProgressCallback,
+    context: *anyopaque,
+};
+
+/// 验证器可由调用方持有并发布取消请求，供外部停止按钮使用。
+pub const Cancellation = parallel.Cancellation;
+
 pub const ValidateOptions = struct {
     workers: usize = 4,
+    /// 可选进度对象；验证线程只向回调传回已归一化的百分比。
+    progress: ?Progress = null,
+    /// 可选取消对象；设置后，验证线程和并行哈希会协作退出。
+    cancellation: ?*Cancellation = null,
 };
 
 const findObservedFile = Observation.findObservedFile;
@@ -48,6 +64,10 @@ pub fn validate(
 ) Error!Report {
     // 0 工作线程无法执行并行摘要任务，参数应在清单校验前直接拒绝。
     if (options.workers == 0) return error.InvalidWorkers;
+    // 调用方可能在工作线程启动前就发布停止请求；此时不读取清单或目录，直接收敛为取消错误。
+    if (options.cancellation) |cancellation| {
+        if (cancellation.isCancelled()) return error.OperationCancelled;
+    }
     try Manifest.validate(allocator, manifest);
 
     // 报告先创建空数组；errdefer 会释放已分配的 report 字符串和数组，避免失败后泄漏。
@@ -60,6 +80,7 @@ pub fn validate(
     }) catch {
         // 根目录无法打开属于读取错误报告，不伪装成清单校验成功后的逐项缺失。
         try report.appendIssue(allocator, .read_error, root_path, null, null);
+        reportProgress(options, 100);
         return report;
     };
     defer root.close(io);
@@ -72,25 +93,28 @@ pub fn validate(
     };
     errdefer observation.deinit(allocator);
     // 先建立完整本地快照，再把清单条目逐一与其比较。
-    try observeEntries(allocator, io, root, manifest.excludes, &observation);
+    try observeEntries(allocator, io, root, manifest.excludes, &observation, options.cancellation);
 
     // 链接变成普通文件是致命前置问题；先检查可避免启动哈希任务后才发现类型冲突。
-    if (try compareExpectedSymlinks(allocator, manifest.symlinks, &observation, &report)) {
+    if (try compareExpectedSymlinks(allocator, manifest.symlinks, &observation, &report, options.cancellation)) {
+        reportProgress(options, 100);
         observation.deinit(allocator);
         return report;
     }
 
     // 尺寸不一致同样是致命前置问题，发现后立即结束，不继续目录和新增项比对。
-    if (try compareExpectedFiles(allocator, io, root, manifest.files, &observation, &report, options.workers)) {
+    if (try compareExpectedFiles(allocator, io, root, manifest.files, &observation, &report, options.workers, options)) {
+        reportProgress(options, 100);
         observation.deinit(allocator);
         return report;
     }
 
     // 非致命目录差异仍继续汇总，不会提前结束。
-    try compareExpectedDirs(allocator, manifest.dirs, &observation, &report);
+    try compareExpectedDirs(allocator, manifest.dirs, &observation, &report, options.cancellation);
     // 最后反向检查本地新增条目，和清单条目缺失形成完整报告。
     try Observation.compareAddedEntries(allocator, manifest, &observation, &report);
 
+    reportProgress(options, 100);
     observation.deinit(allocator);
     return report;
 }
@@ -102,12 +126,17 @@ fn observeEntries(
     root: Io.Dir,
     excludes: []const []const u8,
     observation: *Observation,
+    cancellation: ?*Cancellation,
 ) Error!void {
     var walker = try root.walk(allocator);
     defer walker.deinit();
 
     // 目录迭代失败不是条目缺失，而是无法继续得到可靠比对结果。
     while (walker.next(io) catch return error.UnableToTraverse) |entry| {
+        // 用户停止后不再创建新的观察条目；已遍历内容会随 errdefer 和 observation.deinit 清理。
+        if (cancellation) |cancel| {
+            if (cancel.isCancelled()) return error.OperationCancelled;
+        }
         // 路径规范化失败属于无效扫描条目，而不是把缺失条目静默漏掉。
         const relative = relative_path.normalizeRelative(allocator, entry.path) catch {
             return error.InvalidScanEntry;
@@ -162,6 +191,7 @@ fn compareExpectedFiles(
     observation: *Observation,
     report: *Report,
     workers: usize,
+    options: ValidateOptions,
 ) Error!bool {
     // 哈希任务只为尺寸一致的普通文件创建，任务和槽位数量不会推导线程数。
     var tasks: std.ArrayList(parallel.Task) = .empty;
@@ -202,7 +232,18 @@ fn compareExpectedFiles(
     const slots = try allocator.alloc(parallel.Slot, tasks.items.len);
     defer allocator.free(slots);
     @memset(slots, .{});
-    try parallel.run(allocator, io, tasks.items, slots, worker_count);
+    try parallel.run(
+        allocator,
+        io,
+        tasks.items,
+        slots,
+        worker_count,
+        options.cancellation,
+        if (options.progress) |progress| parallel.Progress{
+            .callback = progress.callback,
+            .context = progress.context,
+        } else null,
+    );
 
     const fatal = try collectHashSlots(allocator, tasks.items, slots, report);
     tasks.deinit(allocator);
@@ -215,8 +256,13 @@ fn compareExpectedDirs(
     expected_dirs: []const []const u8,
     observation: *Observation,
     report: *Report,
+    cancellation: ?*Cancellation,
 ) Error!void {
     for (expected_dirs) |expected| {
+        //目录差异汇总同样在用户停止后立即退出，避免为已取消任务继续分配报告条目。
+        if (cancellation) |cancel| {
+            if (cancel.isCancelled()) return error.OperationCancelled;
+        }
         if (findPath(observation.dirs.items, expected) != null) continue;
         if (findObservedFile(observation.files.items, expected) != null or
             findSymlink(observation.symlinks.items, expected) != null)
@@ -234,8 +280,13 @@ fn compareExpectedSymlinks(
     expected_links: []const Manifest.SymlinkEntry,
     observation: *Observation,
     report: *Report,
+    cancellation: ?*Cancellation,
 ) Error!bool {
     for (expected_links) |expected| {
+        //符号链接比较不读取文件内容，但仍需响应停止请求，避免继续无意义的报告汇总。
+        if (cancellation) |cancel| {
+            if (cancel.isCancelled()) return error.OperationCancelled;
+        }
         if (findSymlink(observation.symlinks.items, expected.path)) |actual| {
             if (!std.mem.eql(u8, actual.target, expected.target)) {
                 try report.appendIssue(allocator, .link_target_changed, expected.path, expected.target, actual.target);
@@ -250,6 +301,14 @@ fn compareExpectedSymlinks(
         }
     }
     return false;
+}
+
+/// 所有阶段统一报告已完成和总任务数；百分比只由需要显示进度的调用方计算。
+/// 百分比由扫描任务层根据已完成数和已知总数计算；调用方只接收 0 到 100 的结果。
+fn reportProgress(options: ValidateOptions, percent: u8) void {
+    if (options.progress) |progress| {
+        progress.callback(progress.context, @min(percent, 100));
+    }
 }
 
 /// 使用现成 glob 库匹配排除规则；解析失败收敛为 InvalidExclude。

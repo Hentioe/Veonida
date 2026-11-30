@@ -8,6 +8,7 @@ pub fn build(b: *std.Build) void {
     const clap = b.dependency("clap", .{});
     const glob = b.dependency("libglob", .{});
     const prettytable = b.dependency("prettytable", .{});
+    const nanoui = b.dependency("nanoui", .{});
 
     const mod = b.addModule("GTA_Validator", .{
         .root_source_file = b.path("src/root.zig"),
@@ -17,6 +18,7 @@ pub fn build(b: *std.Build) void {
     mod.addImport("clap", clap.module("clap"));
     mod.addImport("libglob", glob.module("libglob"));
     mod.addImport("prettytable", prettytable.module("prettytable"));
+    mod.addImport("nanoui", nanoui.module("nanoui"));
 
     const exe = b.addExecutable(.{
         .name = "GTA_Validator",

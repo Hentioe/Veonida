@@ -1,0 +1,405 @@
+const std = @import("std");
+const Io = std.Io;
+const Allocator = std.mem.Allocator;
+const builtin = @import("builtin");
+const nanoui = @import("nanoui");
+const ui = nanoui.ui;
+const kit = nanoui.kit;
+const Manifest = @import("Manifest.zig");
+const validator = @import("validator.zig");
+const embeded = @import("embeded.zig");
+const status_alert = @import("app/status_alert.zig");
+const LabeledSection = @import("app/LabeledSection.zig");
+const consts = @import("app/consts.zig");
+
+pub fn run(app_init: std.process.Init) !void {
+    std.log.info("Starting GUI application...", .{});
+    const app = try nanoui.App.create(app_init, .{ .name = "Veonida" });
+    defer app.destroy();
+
+    var veonida: Veonida = .init(app, app_init.io, app_init.gpa);
+    veonida.window = try app.newWindow(.{
+        .title = "Veonida (GTA VI 验证器)",
+        .content = .{ .view = .init(&veonida, Veonida.view) },
+        .on_close = .{ .ctx = &veonida, .func = Veonida.onClose },
+        .resizable = false,
+        .width = consts.WINDOW_WIDTH,
+        .height = consts.WINDOW_HEIGHT,
+    });
+
+    try app.run();
+}
+
+const Veonida = struct {
+    const ProgressContext = struct {
+        h: *Veonida,
+        c: *ui.Context,
+    };
+
+    const State = union(enum) {
+        none,
+        validating,
+        report: validator.ReportStatus,
+        err: []const u8,
+
+        pub fn text(state: *const State) []const u8 {
+            return switch (state.*) {
+                .none => "等待验证",
+                .validating => "正在验证，请等待…",
+                .err => |msg| msg,
+                .report => |status| switch (status) {
+                    .valid => "验证已通过",
+                    .non_fatal => "发现非致命问题",
+                    .invalid => "验证未通过",
+                },
+            };
+        }
+
+        pub fn color(state: *const State) ui.Color {
+            return switch (state.*) {
+                .none => consts.COLOR_TEXT_PRIMARY,
+                .validating => consts.COLOR_BLUE,
+                .err => consts.COLOR_RED,
+                .report => |status| switch (status) {
+                    .valid => consts.COLOR_GREEN,
+                    .non_fatal => consts.COLOR_ORANGE,
+                    .invalid => consts.COLOR_RED,
+                },
+            };
+        }
+    };
+
+    app: *nanoui.App,
+    window: *nanoui.Window = undefined,
+    io: Io,
+    gpa: Allocator,
+    state: State = .none,
+    preset_choice: ?usize = 0,
+    progress_percent: std.atomic.Value(u8) = .init(0),
+    /// GUI 持有取消对象，并把停止请求从主线程传给验证工作线程。
+    cancellation: validator.Cancellation = .{},
+    root_path: ui.TextBuffer = .{},
+    // 记录验证是否曾经开始以及实际持续时间。时间戳使用单调时钟，避免系统时钟调整影响用时。
+    validation_started_at: ?Io.Timestamp = null,
+    elapsed_milliseconds: ?i64 = null,
+    status_description_buffer: [128]u8 = undefined,
+    workers_slider_value: f32 = 4.0, // 初始值为 4 个线程
+    workers_count: usize = 4, // 实际线程数，取自 workers_slider_value 的整数部分
+
+    fn init(app: *nanoui.App, io: Io, gpa: Allocator) Veonida {
+        var root_path: ui.TextBuffer = .{};
+        // 使用现有夹具路径作为首次显示值，用户未选择新目录时保持原行为。
+        root_path.set(DEFAULT_ROOT_PATH);
+
+        return Veonida{
+            .app = app,
+            .io = io,
+            .gpa = gpa,
+            .root_path = root_path,
+        };
+    }
+
+    fn onClose(ctx: *anyopaque, _: *nanoui.Window) void {
+        const h: *Veonida = @ptrCast(@alignCast(ctx));
+        h.cancellation.cancel(); // 关闭时停止验证线程
+    }
+
+    fn view(h: *Veonida, c: *ui.Context) void {
+        const col = ui.div(c).column().justifyBetween().sizeFull().p(consts.PADDING).bg(consts.COLOR_BG); // 全屏居中
+        defer col.end();
+
+        { // 顶部容器
+            const col_t = ui.div(c).column().center().gap(8).pb(4);
+            defer col_t.end();
+            { // 路径
+                const path_section = LabeledSection.begin(c, "游戏路径");
+                defer path_section.end();
+                {
+                    const path_row = ui.div(c).row().gap(4).wFull();
+                    defer path_row.end();
+
+                    { // grow 控制文本框占据剩余宽度，同时 scroll_x 和 clip 防止文本内容撑宽整行。
+                        _ = c.open(.{ .direction = .row, .grow = 1, .scroll_x = true, .clip = true }, null);
+                        defer c.end();
+                        _ = ui.textField(c, &h.root_path, .{
+                            .placeholder = "输入或选择路径",
+                            .placeholder_color = consts.COLOR_TEXT_LABEL,
+                            .width = .fill,
+                        });
+                    }
+                    if (ui.button(c, "新路径", .{}).clicked) {
+                        // 原生目录选择必须在主线程执行，现有平台分支负责把操作安全排入事件循环。
+                        if (comptime builtin.os.tag == .macos) {
+                            nanoui.App.soon(h, chooseRoot);
+                        } else {
+                            _ = nanoui.App.onMain(h, chooseRoot);
+                        }
+                    }
+                }
+            }
+            { // 预设版本
+                const preset_section = LabeledSection.begin(c, "预设版本");
+                defer preset_section.end();
+
+                // kit.select 接收应用持有的索引指针，并在本帧选择变化时更新状态。
+                _ = kit.select(
+                    c,
+                    "preset",
+                    SELECT_PRESETS,
+                    &h.preset_choice,
+                    .{ .placeholder = "未选择", .width = consts.WINDOW_WIDTH - consts.PADDING * 2 - consts.PADDING_SECONDARY * 2 },
+                );
+            }
+            { // 线程数
+                const thread_section = LabeledSection.begin(c, "工作线程");
+                defer thread_section.end();
+                {
+                    const thread_row = ui.div(c).row().gap(6).itemsCenter().justifyBetween().wFull();
+                    defer thread_row.end();
+                    // 滑块
+                    if (ui.slider(c, &h.workers_slider_value, .{ .max = 32, .min = 1, .width = .fill })) {
+                        h.workers_slider_value = @round(h.workers_slider_value); // 步进 1.0
+                        h.workers_count = @intFromFloat(h.workers_slider_value);
+                    }
+                    // 数字
+                    ui.textf(c, .{}, "{d}", .{h.workers_count});
+                }
+
+                status_alert.draw(c, .neutral, "提示", "瓶颈通常在硬盘读速上，线程数并不是越多越好。");
+            }
+            { // 显示状态
+                const status_section = LabeledSection.begin(c, "状态");
+                defer status_section.end();
+                const title: []const u8 = switch (h.state) {
+                    .none => "未进行",
+                    .validating => "进行中",
+                    .err => "错误",
+                    .report => |status| switch (status) {
+                        .invalid => "未通过",
+                        else => "通过",
+                    },
+                };
+                const status: kit.Status = switch (h.state) {
+                    .report => |status| switch (status) {
+                        .valid => .success,
+                        .non_fatal => .warning,
+                        .invalid => .danger,
+                    },
+                    .err => .danger,
+                    else => .info,
+                };
+                const desc = h.statusDescription();
+                status_alert.draw(c, status, title, desc);
+            }
+        }
+
+        { // 底部容器
+            const col_b = ui.div(c).column().gap(8).wFull();
+            defer col_b.end();
+            // 进度网格
+            progressGrid(c, h.progress_percent.load(.acquire));
+            {
+                const col_pb = ui.div(c).column().itemsCenter().gap(2).wFull();
+                defer col_pb.end();
+                // 进度条
+                kit.progress(c, if (h.state == .validating) null else 0, .{});
+                // 按钮
+                const validating = h.state == .validating;
+                if (ui.button(c, if (validating) "停止" else "验证", .{
+                    .width = .fill,
+                    .size = 18,
+                    .variant = .primary,
+                }).clicked) {
+                    if (validating) {
+                        // 停止按钮只发布协作取消标志，不强制杀死工作线程或破坏报告内存。
+                        h.cancellation.cancel();
+                        return;
+                    }
+                    if (h.preset_choice == null) {
+                        h.state = .{ .err = "请选择预设版本" };
+                        return;
+                    }
+                    h.state = .validating;
+                    h.cancellation.reset();
+                    h.progress_percent.store(0, .release);
+                    // 在实际线程启动前记录开始时间；若线程创建失败，立即清除时间，避免展示虚假的用时。
+                    h.validation_started_at = Io.Timestamp.now(h.io, .awake);
+                    h.elapsed_milliseconds = null;
+                    const t = std.Thread.spawn(.{}, validateWork, .{ h, c }) catch |err| {
+                        std.log.err("Failed to spawn validation thread: {t}", .{err});
+                        h.validation_started_at = null;
+                        h.state = .{ .err = "线程启动失败" };
+                        return;
+                    };
+
+                    t.detach();
+                }
+            }
+        }
+    }
+
+    // 在主线程打开原生目录选择器，并把第一个且唯一的选择结果写入路径文本框。
+    fn chooseRoot(ctx: ?*anyopaque) callconv(.c) void {
+        const h: *Veonida = @ptrCast(@alignCast(ctx.?));
+        const options = nanoui.dialog.OpenOptions{
+            .title = "选择游戏文件夹",
+            .button = "选择",
+            .directory = h.root_path.text(),
+            .files = false,
+            .directories = true,
+            .multiple = false,
+        };
+        const paths = openRootDialog(h, options) catch |err| {
+            std.log.err("打开文件夹选择器失败: {t}", .{err});
+            return;
+        };
+
+        const selected = paths orelse return;
+        defer nanoui.dialog.freePaths(h.gpa, selected);
+        if (selected.len == 0) return;
+
+        // TextBuffer 会复制文本并负责后续生命周期，因此无需保留 dialog 分配的切片。
+        h.root_path.set(selected[0]);
+    }
+
+    // Linux 使用窗口所有者让原生对话框保持模态；其他桌面平台沿用通用 open 接口。
+    fn openRootDialog(h: *Veonida, options: nanoui.dialog.OpenOptions) !?[][]u8 {
+        if (comptime builtin.os.tag == .linux) {
+            return nanoui.dialog.openForWindow(h.gpa, h.window, options);
+        }
+        return nanoui.dialog.open(h.gpa, options);
+    }
+
+    // 进度网格组件
+    fn progressGrid(c: *ui.Context, progress_percent: u8) void {
+        const filled = @min(progress_percent, consts.GRID_CELL_COUNT);
+        // 卡片提供固定内边距、浅色纯色背景和圆角，使进度网格拥有独立视觉边界。
+        const card = ui.div(c).column().wFull().p(consts.PADDING_SECONDARY).rounded(consts.RADIUS_PRIMARY).bg(consts.COLOR_BG_SECONDARY);
+        defer card.end();
+
+        const grid = ui.div(c).column().itemsCenter().gap(consts.GRID_GAP).wFull();
+        defer grid.end();
+
+        for (0..consts.GRID_ROWS) |row| {
+            // 每行独占网格宽度，并在左右及格子间均匀分布 20 个单元格。
+            const row_div = ui.div(c).row().wFull().justifyBetween().gap(consts.GRID_GAP);
+            defer row_div.end();
+
+            for (0..consts.GRID_COLUMNS) |column| {
+                const cell_index = row * consts.GRID_COLUMNS + column;
+                // 顺序点亮网格；半透明浅色表示未完成，柔和浅绿表示已经完成。
+                const cell_color = if (cell_index < filled)
+                    consts.COLOR_GRID_GREEN
+                else
+                    consts.COLOR_GRID_TRANSPARENT;
+                // 小方块本身同样使用圆角，使它看起来像精致的分段进度指示器。
+                ui.div(c).size(consts.GRID_CELL_SIZE, consts.GRID_CELL_SIZE).rounded(consts.GRID_CELL_RADIUS).bg(cell_color).end();
+            }
+        }
+    }
+
+    fn validateWork(h: *Veonida, c: *ui.Context) void {
+        defer c.requestFrameFromAnyThread();
+        defer h.finishValidation();
+        std.log.info("Starting validation...", .{});
+        var preset_name: []const u8 = undefined;
+        if (h.preset_choice) |i| {
+            preset_name = SELECT_PRESETS[i];
+        } else {
+            std.log.err("Preset choice is null, cannot proceed with validation", .{});
+            h.state = .{ .err = "预设选择为空" };
+            return;
+        }
+
+        var manifest_json: []const u8 = undefined;
+        if (embeded.find(preset_name)) |json| {
+            manifest_json = json;
+        } else {
+            std.log.err("Preset not found: {s}", .{preset_name});
+            h.state = .{ .err = "未找到预设清单" };
+            return;
+        }
+
+        const parsed = std.json.parseFromSlice(
+            Manifest,
+            h.gpa,
+            manifest_json,
+            .{ .ignore_unknown_fields = true }, // Prevents errors on unmapped JSON keys
+        ) catch |err| {
+            std.log.err("Failed to parse manifest JSON: {t}", .{err});
+            h.state = .{ .err = "解析验证清单失败" };
+            return;
+        };
+        defer parsed.deinit();
+
+        var progress_context = Veonida.ProgressContext{ .h = h, .c = c }; // 回调只更新原子进度并请求绘制，不直接修改控件树。
+        var report = validator.validate(
+            h.gpa,
+            h.io,
+            parsed.value,
+            h.root_path.text(),
+            .{
+                .workers = h.workers_count,
+                .progress = .{
+                    .callback = Veonida.reportProgress,
+                    .context = @ptrCast(&progress_context),
+                },
+                .cancellation = &h.cancellation,
+            },
+        ) catch |err| {
+            std.log.err("Validation failed: {t}", .{err});
+            // 用户主动停止时使用明确状态，而不是把协作取消误报成内部验证错误。
+            h.state = if (h.cancellation.isCancelled())
+                .{ .err = "验证已停止" }
+            else
+                .{ .err = "验证过程中出现错误" };
+            return;
+        };
+        defer report.deinit(h.gpa);
+
+        const status = report.status();
+        h.state = .{ .report = status };
+        std.log.info("Validation completed with status: {t}", .{status});
+        report.printTable(h.io, h.gpa) catch {};
+    }
+
+    // 每次工作线程退出时计算耗时，所有成功或失败分支都通过同一个 defer 收口。
+    fn finishValidation(h: *Veonida) void {
+        const started = h.validation_started_at orelse return;
+        const ended = Io.Timestamp.now(h.io, .awake);
+        // 保存毫秒级耗时，使不足一秒的验证可以准确展示；秒和分钟格式由后续文本函数换算。
+        h.elapsed_milliseconds = started.durationTo(ended).toMilliseconds();
+        h.validation_started_at = null;
+    }
+
+    // 状态文字只在存在已完成耗时时附加用时，未开始验证时保持原有描述不变。
+    fn statusDescription(h: *Veonida) []const u8 {
+        const base = h.state.text();
+        const elapsed = h.elapsed_milliseconds orelse return base;
+        const milliseconds: u64 = @intCast(@max(elapsed, 0));
+
+        // 不到一秒时展示毫秒，保留短验证耗时而不是统一显示为 0 秒。
+        if (milliseconds < 1_000) {
+            return std.fmt.bufPrint(&h.status_description_buffer, "{s}，用时 {d} 毫秒", .{ base, milliseconds }) catch base;
+        }
+
+        const seconds: u64 = milliseconds / 1_000;
+        if (seconds < 60) {
+            return std.fmt.bufPrint(&h.status_description_buffer, "{s}，用时 {d} 秒", .{ base, seconds }) catch base;
+        }
+
+        const minutes = seconds / 60;
+        const remaining_seconds = seconds % 60;
+        return std.fmt.bufPrint(&h.status_description_buffer, "{s}，用时 {d} 分 {d} 秒", .{ base, minutes, remaining_seconds }) catch base;
+    }
+
+    fn reportProgress(ctx: *anyopaque, percent: u8) void {
+        const progress: *ProgressContext = @ptrCast(@alignCast(ctx));
+        progress.h.progress_percent.store(@min(percent, consts.GRID_CELL_COUNT), .release);
+        progress.c.requestFrameFromAnyThread();
+    }
+};
+
+// todo: 此变量根据编译模式更改
+pub const DEFAULT_ROOT_PATH = "tests/fixtures/game";
+pub const SELECT_PRESETS: []const []const u8 = &.{embeded.NAME_GTA6_XBOX_V1_0_2_1_CYBERLEEK};
