@@ -1,10 +1,12 @@
 const std = @import("std");
 const Io = std.Io;
-const validator = @import("GTA_Validator");
+const Cli = @import("../Cli.zig");
+const scanner = @import("../scanner.zig");
+const Manifest = @import("../Manifest.zig");
 
 const DEFAULT_EXCLUDES = [_][]const u8{"*.log"};
 
-pub fn run(init: std.process.Init, cli: *validator.Cli) !void {
+pub fn run(init: std.process.Init, cli: *Cli) !void {
     try cli.parseScan();
     if (cli.isScanHelp()) return cli.scanHelp();
 
@@ -27,7 +29,7 @@ pub fn run(init: std.process.Init, cli: *validator.Cli) !void {
     }
 
     const excludes = if (args.excludes.len > 0) args.excludes else &DEFAULT_EXCLUDES;
-    var result = try validator.scanner.scan(
+    var result = try scanner.scan(
         gpa,
         init.io,
         args.root_path,
@@ -37,8 +39,8 @@ pub fn run(init: std.process.Init, cli: *validator.Cli) !void {
     defer result.deinit(gpa);
 
     const root_hash = result.root_hash orelse return error.RootHashUnavailable;
-    const manifest = validator.Manifest{
-        .format = validator.Manifest.format_version,
+    const manifest: Manifest = .{
+        .format = Manifest.format_version,
         .name = args.name,
         .platform = args.platform,
         .version = args.version,

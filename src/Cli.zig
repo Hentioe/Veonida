@@ -2,6 +2,10 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const clap = @import("clap");
+const scan = @import("cli/scan.zig");
+const validate = @import("cli/validate.zig");
+const blake3 = @import("cli/blake3.zig");
+
 const Self = @This();
 
 pub const SubCommands = enum {
@@ -90,6 +94,16 @@ pub fn deinit(self: *Self) void {
     self.main_res.deinit();
     self.args_iter.deinit();
     self.* = undefined;
+}
+
+pub const Feature = enum { scan, validate, blake3 };
+
+pub fn run(self: *Self, app_init: std.process.Init, feature: Feature) !void {
+    switch (feature) {
+        .scan => try scan.run(app_init, self),
+        .validate => try validate.run(app_init, self),
+        .blake3 => try blake3.run(app_init, self),
+    }
 }
 
 pub fn parse(init: std.process.Init) !Self {

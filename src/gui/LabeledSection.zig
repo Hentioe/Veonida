@@ -1,6 +1,6 @@
 const nanoui = @import("nanoui");
 const ui = nanoui.ui;
-const consts = @import("consts.zig");
+const shared = @import("shared.zig");
 const Self = @This();
 
 // 带统一 label 的 section 组件。
@@ -11,12 +11,12 @@ container: ui.Div,
 /// 创建一个“全宽 column + label”的通用 section 对象。
 /// 它会先打开自身外层容器，再绘制统一 label；具体内容由调用方继续写入。
 pub fn begin(c: *ui.Context, label: []const u8) Self {
-    const container = ui.div(c).column().p(consts.PADDING_SECONDARY).rounded(consts.RADIUS_PRIMARY).bg(consts.COLOR_BG_SECONDARY).wFull();
+    const container = ui.div(c).column().p(shared.PADDING_SECONDARY).rounded(shared.RADIUS_PRIMARY).bg(shared.COLOR_BG_SECONDARY).wFull();
 
     ui.text(c, label, .{
         .size = 14,
         .weight = .medium,
-        .color = consts.COLOR_TEXT_LABEL,
+        .color = shared.COLOR_TEXT_LABEL,
     });
 
     return .{

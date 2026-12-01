@@ -8,9 +8,9 @@ const kit = nanoui.kit;
 const Manifest = @import("Manifest.zig");
 const validator = @import("validator.zig");
 const embeded = @import("embeded.zig");
-const status_alert = @import("app/status_alert.zig");
-const LabeledSection = @import("app/LabeledSection.zig");
-const consts = @import("app/consts.zig");
+const status_alert = @import("gui/status_alert.zig");
+const LabeledSection = @import("gui/LabeledSection.zig");
+const shared = @import("gui/shared.zig");
 
 pub fn run(app_init: std.process.Init) !void {
     std.log.info("Starting GUI application...", .{});
@@ -23,8 +23,8 @@ pub fn run(app_init: std.process.Init) !void {
         .content = .{ .view = .init(&veonida, Veonida.view) },
         .on_close = .{ .ctx = &veonida, .func = Veonida.onClose },
         .resizable = false,
-        .width = consts.WINDOW_WIDTH,
-        .height = consts.WINDOW_HEIGHT,
+        .width = shared.WINDOW_WIDTH,
+        .height = shared.WINDOW_HEIGHT,
     });
 
     try app.run();
@@ -57,13 +57,13 @@ const Veonida = struct {
 
         pub fn color(state: *const State) ui.Color {
             return switch (state.*) {
-                .none => consts.COLOR_TEXT_PRIMARY,
-                .validating => consts.COLOR_BLUE,
-                .err => consts.COLOR_RED,
+                .none => shared.COLOR_TEXT_PRIMARY,
+                .validating => shared.COLOR_BLUE,
+                .err => shared.COLOR_RED,
                 .report => |status| switch (status) {
-                    .valid => consts.COLOR_GREEN,
-                    .non_fatal => consts.COLOR_ORANGE,
-                    .invalid => consts.COLOR_RED,
+                    .valid => shared.COLOR_GREEN,
+                    .non_fatal => shared.COLOR_ORANGE,
+                    .invalid => shared.COLOR_RED,
                 },
             };
         }
@@ -105,7 +105,7 @@ const Veonida = struct {
     }
 
     fn view(h: *Veonida, c: *ui.Context) void {
-        const col = ui.div(c).column().justifyBetween().sizeFull().p(consts.PADDING).bg(consts.COLOR_BG); // 全屏居中
+        const col = ui.div(c).column().justifyBetween().sizeFull().p(shared.PADDING).bg(shared.COLOR_BG); // 全屏居中
         defer col.end();
 
         { // 顶部容器
@@ -123,7 +123,7 @@ const Veonida = struct {
                         defer c.end();
                         _ = ui.textField(c, &h.root_path, .{
                             .placeholder = "输入或选择路径",
-                            .placeholder_color = consts.COLOR_TEXT_LABEL,
+                            .placeholder_color = shared.COLOR_TEXT_LABEL,
                             .width = .fill,
                         });
                     }
@@ -147,7 +147,7 @@ const Veonida = struct {
                     "preset",
                     SELECT_PRESETS,
                     &h.preset_choice,
-                    .{ .placeholder = "未选择", .width = consts.WINDOW_WIDTH - consts.PADDING * 2 - consts.PADDING_SECONDARY * 2 },
+                    .{ .placeholder = "未选择", .width = shared.WINDOW_WIDTH - shared.PADDING * 2 - shared.PADDING_SECONDARY * 2 },
                 );
             }
             { // 线程数
@@ -272,28 +272,28 @@ const Veonida = struct {
 
     // 进度网格组件
     fn progressGrid(c: *ui.Context, progress_percent: u8) void {
-        const filled = @min(progress_percent, consts.GRID_CELL_COUNT);
+        const filled = @min(progress_percent, shared.GRID_CELL_COUNT);
         // 卡片提供固定内边距、浅色纯色背景和圆角，使进度网格拥有独立视觉边界。
-        const card = ui.div(c).column().wFull().p(consts.PADDING_SECONDARY).rounded(consts.RADIUS_PRIMARY).bg(consts.COLOR_BG_SECONDARY);
+        const card = ui.div(c).column().wFull().p(shared.PADDING_SECONDARY).rounded(shared.RADIUS_PRIMARY).bg(shared.COLOR_BG_SECONDARY);
         defer card.end();
 
-        const grid = ui.div(c).column().itemsCenter().gap(consts.GRID_GAP).wFull();
+        const grid = ui.div(c).column().itemsCenter().gap(shared.GRID_GAP).wFull();
         defer grid.end();
 
-        for (0..consts.GRID_ROWS) |row| {
+        for (0..shared.GRID_ROWS) |row| {
             // 每行独占网格宽度，并在左右及格子间均匀分布 20 个单元格。
-            const row_div = ui.div(c).row().wFull().justifyBetween().gap(consts.GRID_GAP);
+            const row_div = ui.div(c).row().wFull().justifyBetween().gap(shared.GRID_GAP);
             defer row_div.end();
 
-            for (0..consts.GRID_COLUMNS) |column| {
-                const cell_index = row * consts.GRID_COLUMNS + column;
+            for (0..shared.GRID_COLUMNS) |column| {
+                const cell_index = row * shared.GRID_COLUMNS + column;
                 // 顺序点亮网格；半透明浅色表示未完成，柔和浅绿表示已经完成。
                 const cell_color = if (cell_index < filled)
-                    consts.COLOR_GRID_GREEN
+                    shared.COLOR_GRID_GREEN
                 else
-                    consts.COLOR_GRID_TRANSPARENT;
+                    shared.COLOR_GRID_TRANSPARENT;
                 // 小方块本身同样使用圆角，使它看起来像精致的分段进度指示器。
-                ui.div(c).size(consts.GRID_CELL_SIZE, consts.GRID_CELL_SIZE).rounded(consts.GRID_CELL_RADIUS).bg(cell_color).end();
+                ui.div(c).size(shared.GRID_CELL_SIZE, shared.GRID_CELL_SIZE).rounded(shared.GRID_CELL_RADIUS).bg(cell_color).end();
             }
         }
     }
@@ -395,7 +395,7 @@ const Veonida = struct {
 
     fn reportProgress(ctx: *anyopaque, percent: u8) void {
         const progress: *ProgressContext = @ptrCast(@alignCast(ctx));
-        progress.h.progress_percent.store(@min(percent, consts.GRID_CELL_COUNT), .release);
+        progress.h.progress_percent.store(@min(percent, shared.GRID_CELL_COUNT), .release);
         progress.c.requestFrameFromAnyThread();
     }
 };

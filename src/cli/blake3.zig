@@ -1,8 +1,8 @@
 const std = @import("std");
 const Blake3 = std.crypto.hash.Blake3;
-const validator = @import("GTA_Validator");
+const Cli = @import("../Cli.zig");
 
-pub fn run(init: std.process.Init, cli: *validator.Cli) !void {
+pub fn run(init: std.process.Init, cli: *Cli) !void {
     try cli.parseBlake3();
     if (cli.isBlake3Help()) return cli.blake3Help();
 

@@ -1,7 +1,6 @@
 const std = @import("std");
 const logger = @import("logger");
 const validator = @import("GTA_Validator");
-const features = @import("features.zig");
 
 pub const std_options: std.Options = .{ .logFn = logger.logFn };
 
@@ -14,10 +13,10 @@ pub fn main(init: std.process.Init) !void {
 
     if (cli.isHelp()) return cli.help();
 
-    const command = cli.subcommand() orelse return validator.app.run(init);
+    const command = cli.subcommand() orelse return validator.gui.run(init);
     switch (command) {
-        .scan => try features.scan.run(init, &cli),
-        .validate => try features.validate.run(init, &cli),
-        .blake3 => try features.blake3.run(init, &cli),
+        .scan => try cli.run(init, .scan),
+        .validate => try cli.run(init, .validate),
+        .blake3 => try cli.run(init, .blake3),
     }
 }

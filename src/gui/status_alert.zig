@@ -1,7 +1,7 @@
 const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const kit = nanoui.kit;
-const consts = @import("consts.zig");
+const shared = @import("shared.zig");
 
 /// 绘制状态横幅。
 /// nanoui 当前的 statusIcon 将 .info 和 .danger 映射到了两个未注册的图标名，
@@ -16,7 +16,7 @@ pub fn draw(c: *ui.Context, status: kit.Status, title: []const u8, description: 
     const tokens = kit.tokens(c);
     const color = kit.statusColor(tokens, status);
 
-    const alert = ui.div(c).row().wFull().gap(10).itemsStart().p(12).bg(color.alpha(0.08)).border(color.alpha(0.35)).rounded(consts.RADIUS_PRIMARY / 2);
+    const alert = ui.div(c).row().wFull().gap(10).itemsStart().p(12).bg(color.alpha(0.08)).border(color.alpha(0.35)).rounded(shared.RADIUS_PRIMARY / 2);
     defer alert.end();
 
     ui.icon(c, icon, .{ .size = 15, .color = color });

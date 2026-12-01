@@ -1,10 +1,11 @@
 const std = @import("std");
 const Io = std.Io;
-const app = @import("GTA_Validator");
-const embeded = app.embeded;
-const Manifest = app.Manifest;
+const Cli = @import("../Cli.zig");
+const validator = @import("../validator.zig");
+const embeded = @import("../embeded.zig");
+const Manifest = @import("../Manifest.zig");
 
-pub fn run(init: std.process.Init, cli: *app.Cli) !void {
+pub fn run(init: std.process.Init, cli: *Cli) !void {
     try cli.parseValidate();
     if (cli.isValidateHelp()) return cli.validateHelp();
 
@@ -33,7 +34,7 @@ pub fn run(init: std.process.Init, cli: *app.Cli) !void {
 
     defer parsed.deinit();
 
-    var report = try app.validator.validate(
+    var report = try validator.validate(
         init.gpa,
         init.io,
         parsed.value,
