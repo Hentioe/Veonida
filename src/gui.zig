@@ -21,10 +21,10 @@ pub fn run(app_init: std.process.Init) !void {
     veonida.window = try app.newWindow(.{
         .title = "Veonida (GTA VI 验证器)",
         .content = .{ .view = .init(&veonida, Veonida.view) },
-        .on_close = .{ .ctx = &veonida, .func = Veonida.onClose },
-        .resizable = false,
         .width = shared.WINDOW_WIDTH,
         .height = shared.WINDOW_HEIGHT,
+        .on_close = .{ .ctx = &veonida, .func = Veonida.onClose },
+        .resizable = false,
     });
 
     try app.run();
