@@ -266,7 +266,7 @@ test "report sorts fatal issues before non-fatal issues" {
     }
 }
 
-test "validator reports normalized monotonic progress" {
+test "validator reports monotonic file count progress" {
     const io = std.testing.io;
     const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
@@ -297,20 +297,27 @@ test "validator reports normalized monotonic progress" {
     );
     defer report.deinit(std.testing.allocator);
 
-    try std.testing.expect(progress.count >= 1);
-    try std.testing.expect(progress.last == 100);
+    try std.testing.expect(progress.count == 0);
+    try std.testing.expect(progress.last.total_files == 0);
     try std.testing.expect(progress.monotonic);
 }
 
 const ProgressRecorder = struct {
     count: usize = 0,
-    last: u8 = 0,
+    last: gta.validator.ProgressInfo = .{
+        .consistent_files = 0,
+        .modified_files = 0,
+        .missing_files = 0,
+        .total_files = 0,
+    },
     monotonic: bool = true,
 
-    fn callback(ctx: *anyopaque, percent: u8) void {
+    fn callback(ctx: *anyopaque, info: gta.validator.ProgressInfo) void {
         const self: *ProgressRecorder = @ptrCast(@alignCast(ctx));
-        if (self.count > 0 and percent < self.last) self.monotonic = false;
-        self.last = percent;
+        const before = self.last.consistent_files + self.last.modified_files + self.last.missing_files;
+        const after = info.consistent_files + info.modified_files + info.missing_files;
+        if (self.count > 0 and after < before) self.monotonic = false;
+        self.last = info;
         self.count += 1;
     }
 };

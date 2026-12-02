@@ -41,14 +41,45 @@ pub const Slot = struct {
     hash_mismatch: bool = false,
 };
 
-/// 进度回调只接收已经归一化到 [0, 100] 的百分比，不暴露内部任务计数。
-pub const ProgressCallback = *const fn (*anyopaque, u8) void;
+/// 工作线程写入队列的最小完成事件；不携带计数和百分比，由验证线程统一解释。
+pub const Completion = struct {
+    hash_mismatch: bool,
+    err: ?Error,
+};
 
-/// 并行任务的进度通知：先知道扫描总数，开始时为 0%，每完成一个文件就更新一次。
-/// 百分比使用公式：已完成文件数 × 100 ÷ 总文件数。
+pub const ProgressCallback = *const fn (*anyopaque, Completion) void;
+
 pub const Progress = struct {
     callback: ProgressCallback,
     context: *anyopaque,
+};
+
+/// 固定容量环形队列保存工作线程完成事件；容量等于任务数，不会因为回调速度慢而丢失事件。
+pub const CompletionQueue = struct {
+    mutex: Io.Mutex = .init,
+    items: []Completion,
+    head: usize = 0,
+    tail: usize = 0,
+    count: usize = 0,
+
+    fn push(self: *CompletionQueue, io: Io, completion: Completion) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        if (self.count >= self.items.len) return;
+        self.items[self.tail] = completion;
+        self.tail = (self.tail + 1) % self.items.len;
+        self.count += 1;
+    }
+
+    fn pop(self: *CompletionQueue, io: Io) ?Completion {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        if (self.count == 0) return null;
+        const completion = self.items[self.head];
+        self.head = (self.head + 1) % self.items.len;
+        self.count -= 1;
+        return completion;
+    }
 };
 
 /// 可由调用线程外部设置的协作取消标志；工作线程只在安全读取边界停止。
@@ -79,7 +110,8 @@ pub const Context = struct {
     slots: []Slot,
     cursor: std.atomic.Value(usize) = .init(0),
     completed: std.atomic.Value(usize) = .init(0),
-    progress: ?Progress = null,
+    finished_threads: std.atomic.Value(usize) = .init(0),
+    queue: *CompletionQueue,
     /// 原子标志供固定工作线程和外部调用方协作退出；线程不会被强制杀死。
     /// 读取每个 64 KiB 块后检查一次，避免取消后继续哈希剩余内容。
     cancelled: *Cancellation,
@@ -113,20 +145,22 @@ pub fn run(
     const cancellation_state = cancellation orelse &own_cancellation;
     if (cancellation_state.isCancelled()) return error.OperationCancelled;
 
-    // 所有线程共享同一个游标、取消标志和槽位数组，任务只按原子游标领取。
+    const queue_items = try allocator.alloc(Completion, tasks.len);
+    defer allocator.free(queue_items);
+    @memset(queue_items, .{ .hash_mismatch = false, .err = null });
+    var queue = CompletionQueue{ .items = queue_items };
+
+    // 所有线程共享同一个游标、取消标志、槽位数组和完成事件队列。
     var context = Context{
         .allocator = allocator,
         .io = io,
         .tasks = tasks,
         .slots = slots,
-        .progress = progress,
+        .queue = &queue,
         .cancelled = cancellation_state,
     };
 
-    // 已知任务总数后，任务池开始前报告 0%；每个任务完成时重新计算已完成与总数的百分比。
-    if (context.progress) |progress_handler| {
-        progress_handler.callback(progress_handler.context, 0);
-    }
+    // 任务池只负责计算摘要和填充槽位，业务进度由调用方在槽位合并后发布。
 
     // 固定线程切片只受调用方指定的 workers 限制，不使用任务总数推导线程数。
     var threads: []std.Thread = try allocator.alloc(std.Thread, workers);
@@ -145,12 +179,34 @@ pub fn run(
         };
     }
 
+    // 调用线程持续出队并串行回调；工作线程只负责入队，不触碰验证器回调上下文。
+    while (true) {
+        var drained = false;
+        while (queue.pop(io)) |completion| {
+            drained = true;
+            if (progress) |progress_handler| {
+                progress_handler.callback(progress_handler.context, completion);
+            }
+        }
+        if (context.finished_threads.load(.acquire) == spawned and !drained) break;
+        std.Thread.yield() catch {};
+    }
+
     // 等待固定线程池内所有已创建线程退出，取消只协作停止读取，不强制终止线程。
     for (threads[0..spawned]) |thread| thread.join();
+
+    // 哈希差异或读取错误可能让部分槽位始终未领取任务；把未填充槽位标记为取消，
+    // 这样验证器不会把尚未处理的任务误判为摘要一致。
+    for (slots) |*slot| {
+        if (slot.file == null and slot.err == null and !slot.hash_mismatch) {
+            slot.err = error.OperationCancelled;
+        }
+    }
 }
 
 /// 摘要差异或 I/O 错误会设置取消标志，防止其他线程继续领取任务。
 fn worker(context: *Context) void {
+    defer _ = context.finished_threads.fetchAdd(1, .monotonic);
     while (!context.isCancelled()) {
         // fetchAdd 为每个线程原子分配下一个任务索引，越界表示任务队列已耗尽。
         const index = context.cursor.fetchAdd(1, .monotonic);
@@ -165,15 +221,12 @@ fn worker(context: *Context) void {
         // 槽位索引由任务索引决定，合并阶段可以按确定顺序读取，不依赖线程完成顺序。
         context.slots[index] = slot;
 
-        // 任务完成后通知调用方；线程池内部用原子计数保证回调进度不会倒退。
-        const completed = context.completed.fetchAdd(1, .monotonic) + 1;
-        if (context.progress) |progress| {
-            const percent = if (context.tasks.len == 0)
-                @as(u8, 100)
-            else
-                @as(u8, @intCast((completed * 100) / context.tasks.len));
-            progress.callback(progress.context, @min(percent, 100));
-        }
+        // 工作线程只填充槽位并入队完成事件；回调由调用 parallel.run 的验证线程串行执行。
+        _ = context.completed.fetchAdd(1, .monotonic);
+        context.queue.push(context.io, .{
+            .hash_mismatch = slot.hash_mismatch,
+            .err = slot.err,
+        });
 
         if (slot.hash_mismatch) {
             // 哈希差异与 I/O 错误一样致命，但需要槽位保留路径对应关系供验证器汇总报告。

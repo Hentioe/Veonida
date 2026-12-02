@@ -28,9 +28,22 @@ pub const Error = Allocator.Error || Manifest.ValidationError || parallel.Error 
     InvalidDigest,
 };
 
-/// 验证并行参数由调用方显式提供，不根据清单条目数量推算线程数。
-/// 进度回调用已完成文件数和待扫描文件总数表达实际工作量，不携带任何阶段百分比。
-pub const ProgressCallback = *const fn (*anyopaque, u8) void;
+/// 验证并行参数由调用方显式提供，不根据清名单条目数量推算线程数。
+/// 进度快照只携带真实计数；外部需要进度百分比时自行用已验证数除以总文件数。
+/// 进度快照统一携带一致、修改、缺失和总文件数；外部可自行换算百分比。
+pub const ProgressInfo = struct {
+    /// 摘要和尺寸均与清单一致的文件数。
+    consistent_files: usize,
+    /// 尺寸、摘要或类型已经发生变化的文件数。
+    modified_files: usize,
+    /// 清单要求但本地不存在的文件数。
+    missing_files: usize,
+    /// 本次清单中普通文件的总数。
+    total_files: usize,
+};
+
+/// 每验证完一个清单文件就发布一次计数快照，不再发送阶段百分比。
+pub const ProgressCallback = *const fn (*anyopaque, ProgressInfo) void;
 
 /// 回调和回调上下文必须成组传递，调用方无需维护两个可能失配的字段。
 pub const Progress = struct {
@@ -38,12 +51,38 @@ pub const Progress = struct {
     context: *anyopaque,
 };
 
+/// 队列事件只在调用 parallel.run 的验证线程中转换为外部计数快照。
+const ParallelProgressContext = struct {
+    external: ?Progress,
+    consistent_files: usize,
+    modified_files: usize,
+    missing_files: usize,
+    total_files: usize,
+
+    fn callback(ctx: *anyopaque, completion: parallel.Completion) void {
+        const progress: *ParallelProgressContext = @ptrCast(@alignCast(ctx));
+        if (completion.hash_mismatch) {
+            progress.modified_files += 1;
+        } else if (completion.err == null) {
+            progress.consistent_files += 1;
+        }
+        if (progress.external) |external| {
+            external.callback(external.context, .{
+                .consistent_files = progress.consistent_files,
+                .modified_files = progress.modified_files,
+                .missing_files = progress.missing_files,
+                .total_files = progress.total_files,
+            });
+        }
+    }
+};
+
 /// 验证器可由调用方持有并发布取消请求，供外部停止按钮使用。
 pub const Cancellation = parallel.Cancellation;
 
 pub const ValidateOptions = struct {
     workers: usize = 4,
-    /// 可选进度对象；验证线程只向回调传回已归一化的百分比。
+    /// 可选进度对象；验证器每处理完一个普通文件就传回实时计数快照。
     progress: ?Progress = null,
     /// 可选取消对象；设置后，验证线程和并行哈希会协作退出。
     cancellation: ?*Cancellation = null,
@@ -53,7 +92,6 @@ const findObservedFile = Observation.findObservedFile;
 const findSymlink = Observation.findSymlink;
 const findPath = Observation.findPath;
 const decodeHash = Observation.decodeHash;
-const collectHashSlots = Observation.collectHashSlots;
 
 /// 校验清单并逐项比较指定游戏目录；致命差异立即结束，缺失和新增差异汇总到报告。
 pub fn validate(
@@ -81,7 +119,6 @@ pub fn validate(
     }) catch {
         // 根目录无法打开属于读取错误报告，不伪装成清单校验成功后的逐项缺失。
         try report.appendIssue(allocator, .read_error, root_path, null, null);
-        reportProgress(options, 100);
         return report;
     };
     defer root.close(io);
@@ -98,14 +135,12 @@ pub fn validate(
 
     // 链接变成普通文件是致命前置问题；先检查可避免启动哈希任务后才发现类型冲突。
     if (try compareExpectedSymlinks(allocator, manifest.symlinks, &observation, &report, options.cancellation)) {
-        reportProgress(options, 100);
         observation.deinit(allocator);
         return report;
     }
 
     // 尺寸不一致同样是致命前置问题，发现后立即结束，不继续目录和新增项比对。
     if (try compareExpectedFiles(allocator, io, root, manifest.files, &observation, &report, options.workers, options)) {
-        reportProgress(options, 100);
         observation.deinit(allocator);
         return report;
     }
@@ -115,7 +150,6 @@ pub fn validate(
     // 最后反向检查本地新增条目，和清单条目缺失形成完整报告。
     try Observation.compareAddedEntries(allocator, manifest, &observation, &report);
 
-    reportProgress(options, 100);
     observation.deinit(allocator);
     return report;
 }
@@ -197,12 +231,17 @@ fn compareExpectedFiles(
     // 哈希任务只为尺寸一致的普通文件创建，任务和槽位数量不会推导线程数。
     var tasks: std.ArrayList(parallel.Task) = .empty;
     errdefer tasks.deinit(allocator);
+    var consistent_files: usize = 0;
+    var modified_files: usize = 0;
+    var missing_files: usize = 0;
 
     for (expected_files) |expected| {
         if (findObservedFile(observation.files.items, expected.path)) |actual| {
             // 尺寸不一致是致命差异：记录后立即结束，不再创建其他哈希任务。
             if (actual.size != expected.size) {
                 try report.appendIssue(allocator, .file_size_mismatch, expected.path, null, null);
+                modified_files += 1;
+                reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
                 tasks.deinit(allocator);
                 return true;
             }
@@ -217,8 +256,12 @@ fn compareExpectedFiles(
             findSymlink(observation.symlinks.items, expected.path) != null)
         {
             try report.appendIssue(allocator, .file_type_changed, expected.path, null, null);
+            modified_files += 1;
+            reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
         } else {
             try report.appendIssue(allocator, .file_missing, expected.path, null, null);
+            missing_files += 1;
+            reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
         }
     }
 
@@ -233,6 +276,15 @@ fn compareExpectedFiles(
     const slots = try allocator.alloc(parallel.Slot, tasks.items.len);
     defer allocator.free(slots);
     @memset(slots, .{});
+
+    var parallel_progress = ParallelProgressContext{
+        .external = options.progress,
+        .consistent_files = consistent_files,
+        .modified_files = modified_files,
+        .missing_files = missing_files,
+        .total_files = expected_files.len,
+    };
+
     try parallel.run(
         allocator,
         io,
@@ -240,13 +292,28 @@ fn compareExpectedFiles(
         slots,
         worker_count,
         options.cancellation,
-        if (options.progress) |progress| parallel.Progress{
-            .callback = progress.callback,
-            .context = progress.context,
-        } else null,
+        .{
+            .callback = ParallelProgressContext.callback,
+            .context = @ptrCast(&parallel_progress),
+        },
     );
+    consistent_files = parallel_progress.consistent_files;
+    modified_files = parallel_progress.modified_files;
+    missing_files = parallel_progress.missing_files;
 
-    const fatal = try collectHashSlots(allocator, tasks.items, slots, report);
+    var fatal = false;
+    for (slots, 0..) |slot, index| {
+        if (slot.hash_mismatch) {
+            try report.appendIssue(allocator, .file_hash_mismatch, tasks.items[index].relative, null, null);
+            fatal = true;
+        } else if (slot.err) |err| {
+            if (err != error.OperationCancelled) {
+                try report.appendIssue(allocator, .read_error, tasks.items[index].relative, null, null);
+                fatal = true;
+            }
+        } else {}
+    }
+    freeHashSlots(allocator, slots);
     tasks.deinit(allocator);
     return fatal;
 }
@@ -306,9 +373,31 @@ fn compareExpectedSymlinks(
 
 /// 所有阶段统一报告已完成和总任务数；百分比只由需要显示进度的调用方计算。
 /// 百分比由扫描任务层根据已完成数和已知总数计算；调用方只接收 0 到 100 的结果。
-fn reportProgress(options: ValidateOptions, percent: u8) void {
+fn reportFileProgress(
+    options: ValidateOptions,
+    consistent_files: usize,
+    modified_files: usize,
+    missing_files: usize,
+    total_files: usize,
+) void {
     if (options.progress) |progress| {
-        progress.callback(progress.context, @min(percent, 100));
+        progress.callback(progress.context, .{
+            .consistent_files = consistent_files,
+            .modified_files = modified_files,
+            .missing_files = missing_files,
+            .total_files = total_files,
+        });
+    }
+}
+
+/// 成功槽位保存独立摘要文件条目；合并报告后统一释放其路径、类型和摘要文本。
+fn freeHashSlots(allocator: Allocator, slots: []parallel.Slot) void {
+    for (slots) |slot| {
+        if (slot.file) |file| {
+            allocator.free(file.path);
+            allocator.free(file.type);
+            allocator.free(file.hash);
+        }
     }
 }
 

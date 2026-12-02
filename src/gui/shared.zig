@@ -2,7 +2,7 @@ const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 
 pub const WINDOW_WIDTH = 420;
-pub const WINDOW_HEIGHT = 600;
+pub const WINDOW_HEIGHT = 720;
 pub const RADIUS_PRIMARY = 8;
 pub const PADDING = 15;
 pub const PADDING_SECONDARY = 10;

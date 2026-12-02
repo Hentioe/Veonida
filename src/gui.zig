@@ -12,6 +12,7 @@ const theme = @import("gui/theme.zig");
 const status_alert = @import("gui/status_alert.zig");
 const Reporter = @import("gui/Reporter.zig");
 const LabeledSection = @import("gui/LabeledSection.zig");
+const WorkStatus = @import("gui/WorkStatus.zig");
 const shared = @import("gui/shared.zig");
 
 pub fn run(app_init: std.process.Init) !void {
@@ -35,9 +36,37 @@ pub fn run(app_init: std.process.Init) !void {
 }
 
 const Veonida = struct {
+    /// GUI 主线程持有普通快照；验证线程不会读取或写入这些字段，只把快照提交到主线程队列。
+    const ProgressState = struct {
+        info: validator.ProgressInfo = .{
+            .consistent_files = 0,
+            .modified_files = 0,
+            .missing_files = 0,
+            .total_files = 0,
+        },
+
+        fn reset(self: *ProgressState) void {
+            self.info = .{
+                .consistent_files = 0,
+                .modified_files = 0,
+                .missing_files = 0,
+                .total_files = 0,
+            };
+        }
+
+        fn store(self: *ProgressState, info: validator.ProgressInfo) void {
+            self.info = info;
+        }
+
+        fn gridFilled(self: *const ProgressState) u8 {
+            return progressPercent(self.info);
+        }
+    };
+
     const ProgressContext = struct {
         h: *Veonida,
         c: *ui.Context,
+        info: validator.ProgressInfo,
     };
 
     const State = union(enum) {
@@ -79,14 +108,13 @@ const Veonida = struct {
     gpa: Allocator,
     state: State = .none,
     preset_choice: ?usize = 0,
-    progress_percent: std.atomic.Value(u8) = .init(0),
+    progress: ProgressState = .{},
     /// GUI 持有取消对象，并把停止请求从主线程传给验证工作线程。
     cancellation: validator.Cancellation = .{},
     root_path: ui.TextBuffer = .{},
     // 记录验证是否曾经开始以及实际持续时间。时间戳使用单调时钟，避免系统时钟调整影响用时。
     validation_started_at: ?Io.Timestamp = null,
     elapsed_milliseconds: ?i64 = null,
-    status_description_buffer: [128]u8 = undefined,
     report: validator.ReportType = .{ .issues = .empty },
     reporter: Reporter = undefined,
     workers_slider_value: f32 = 4.0, // 初始值为 4 个线程
@@ -182,9 +210,11 @@ const Veonida = struct {
 
                 _ = status_alert.draw(c, .neutral, "提示", "线程数不是越多越好，请考虑硬盘瓶颈。", .{});
             }
-            { // 显示状态
-                const status_section = LabeledSection.begin(c, "状态");
-                defer status_section.end();
+            { // 工作状态
+                const sec_s = LabeledSection.begin(c, "工作状态");
+                defer sec_s.end();
+
+                // 工作状态组件独立绘制图标、四项计数和耗时，避免状态快照逻辑继续堆积在主视图。
                 const title: []const u8 = switch (h.state) {
                     .none => "未进行",
                     .validating => "进行中",
@@ -203,7 +233,8 @@ const Veonida = struct {
                     .err => .danger,
                     else => .info,
                 };
-                const desc = h.statusDescription();
+                const desc = h.state.text();
+                // 状态 alert 放在统计数值上方，让用户先看到验证状态，再查看具体计数。
                 const status_clicked = status_alert.draw(c, status, title, desc, .{
                     .clickable = h.state == .report,
                     .tooltip = if (h.state == .report) "查看验证状态详情" else "",
@@ -211,13 +242,19 @@ const Veonida = struct {
                 if (status_clicked) {
                     h.reporter.open() catch |err| std.log.err("Failed to open reporter: {s}", .{@errorName(err)});
                 }
+
+                // 验证进行时每次重绘都基于单调开始时间派生当前耗时；结束后则继续使用 finishValidation 保存的最终值。
+                WorkStatus.draw(c, h.progress.info, h.elapsedForDisplay());
             }
         }
         { // 中间容器
             const col_m = ui.div(c).column().sizeFull();
             defer col_m.end();
-            // 进度网格
-            progressGrid(c, h.progress_percent.load(.acquire));
+            // 验证期间持续重建界面，使工作线程更新的原子计数可以按显示节拍进入网格。
+            // requestFrameFromAnyThread 负责唤醒主线程，animationFrame 负责让当前视图持续保留重绘节拍。
+            if (h.state == .validating) c.animationFrame();
+            // 进度网格从同一份原子快照读取全部计数，再由外部按当前帧换算格子数量。
+            progressGrid(c, h.progress.gridFilled());
         }
 
         { // 底部容器
@@ -246,7 +283,7 @@ const Veonida = struct {
                     }
                     h.state = .validating;
                     h.cancellation.reset();
-                    h.progress_percent.store(0, .release);
+                    h.progress.reset();
                     // 在实际线程启动前记录开始时间；若线程创建失败，立即清除时间，避免展示虚假的用时。
                     h.validation_started_at = Io.Timestamp.now(h.io, .awake);
                     h.elapsed_milliseconds = null;
@@ -364,7 +401,12 @@ const Veonida = struct {
         };
         defer parsed.deinit();
 
-        var progress_context = Veonida.ProgressContext{ .h = h, .c = c }; // 回调只更新原子进度并请求绘制，不直接修改控件树。
+        var progress_context = Veonida.ProgressContext{ .h = h, .c = c, .info = .{
+            .consistent_files = 0,
+            .modified_files = 0,
+            .missing_files = 0,
+            .total_files = 0,
+        } }; // 回调只提交快照，普通状态更新留给主线程。
         var report = validator.validate(
             h.gpa,
             h.io,
@@ -398,6 +440,16 @@ const Veonida = struct {
         std.log.info("Validation completed with status: {t}", .{status});
     }
 
+    // 主线程在动画帧中读取实时耗时；验证未开始和结束后分别回退到零或最终耗时。
+    fn elapsedForDisplay(h: *Veonida) i64 {
+        if (h.state == .validating) {
+            if (h.validation_started_at) |started| {
+                return started.durationTo(Io.Timestamp.now(h.io, .awake)).toMilliseconds();
+            }
+        }
+        return @max(h.elapsed_milliseconds orelse 0, 0);
+    }
+
     // 每次工作线程退出时计算耗时，所有成功或失败分支都通过同一个 defer 收口。
     fn finishValidation(h: *Veonida) void {
         const started = h.validation_started_at orelse return;
@@ -407,33 +459,33 @@ const Veonida = struct {
         h.validation_started_at = null;
     }
 
-    // 状态文字只在存在已完成耗时时附加用时，未开始验证时保持原有描述不变。
-    fn statusDescription(h: *Veonida) []const u8 {
-        const base = h.state.text();
-        const elapsed = h.elapsed_milliseconds orelse return base;
-        const milliseconds: u64 = @intCast(@max(elapsed, 0));
-
-        // 不到一秒时展示毫秒，保留短验证耗时而不是统一显示为 0 秒。
-        if (milliseconds < 1_000) {
-            return std.fmt.bufPrint(&h.status_description_buffer, "{s}，用时 {d} 毫秒", .{ base, milliseconds }) catch base;
-        }
-
-        const seconds: u64 = milliseconds / 1_000;
-        if (seconds < 60) {
-            return std.fmt.bufPrint(&h.status_description_buffer, "{s}，用时 {d} 秒", .{ base, seconds }) catch base;
-        }
-
-        const minutes = seconds / 60;
-        const remaining_seconds = seconds % 60;
-        return std.fmt.bufPrint(&h.status_description_buffer, "{s}，用时 {d} 分 {d} 秒", .{ base, minutes, remaining_seconds }) catch base;
+    fn reportProgress(ctx: *anyopaque, info: validator.ProgressInfo) void {
+        const progress: *ProgressContext = @ptrCast(@alignCast(ctx));
+        const update = progress.h.gpa.create(ProgressContext) catch return;
+        update.* = .{
+            .h = progress.h,
+            .c = progress.c,
+            .info = info,
+        };
+        // 跨线程回调只提交快照；普通状态更新必须留在 nanoui 主线程执行。
+        _ = nanoui.App.onMain(update, applyProgressUpdate);
     }
 
-    fn reportProgress(ctx: *anyopaque, percent: u8) void {
-        const progress: *ProgressContext = @ptrCast(@alignCast(ctx));
-        progress.h.progress_percent.store(@min(percent, shared.GRID_CELL_COUNT), .release);
-        progress.c.requestFrameFromAnyThread();
+    fn applyProgressUpdate(ctx: ?*anyopaque) callconv(.c) void {
+        const update: *ProgressContext = @ptrCast(@alignCast(ctx.?));
+        defer update.h.gpa.destroy(update);
+        update.h.progress.store(update.info);
+        update.c.requestFrameFromAnyThread();
     }
 };
+
+/// 根据完整进度快照换算网格格子数；百分比只保留为 UI 展示的派生值，不存储为重复状态。
+fn progressPercent(info: validator.ProgressInfo) u8 {
+    const completed = info.consistent_files + info.modified_files + info.missing_files;
+    if (info.total_files == 0) return 0;
+    const filled = (completed * shared.GRID_CELL_COUNT) / info.total_files;
+    return @as(u8, @intCast(@min(filled, shared.GRID_CELL_COUNT)));
+}
 
 // todo: 此变量根据编译模式更改
 pub const DEFAULT_ROOT_PATH = "tests/fixtures/game";
