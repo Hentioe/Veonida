@@ -20,10 +20,7 @@
             .url = "git+https://github.com/dying-will-bullet/prettytable-zig#02eff955601205a6718a9520a605f5a3a2b991cb",
             .hash = "prettytable-0.6.0-eV_JBGm9AQBN5urJC3_40fK3eD0MdxP7L3cDscewoLBt",
         },
-        .nanoui = .{
-            .url = "git+https://github.com/justrach/nanoui#29bd2f37b347a8cc9f81b0c38b52580d73eeb92c",
-            .hash = "nanoui-0.14.13-we0KMYBiZwDUWsln0omuafR20TJoXw46X5GZmFoxamJk",
-        },
+        .nanoui = .{ .path = "../nanoui" },
     },
     .paths = .{
         "build.zig",

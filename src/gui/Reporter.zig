@@ -1,0 +1,117 @@
+const std = @import("std");
+const nanoui = @import("nanoui");
+const ui = nanoui.ui;
+const validator = @import("../validator.zig");
+const Self = @This();
+
+/// 表格固定列宽和每行间距；路径列是唯一随窗口变化的轨道。
+const KIND_WIDTH: f32 = 150;
+const SEVERITY_WIDTH: f32 = 100;
+const COLUMN_GAP: f32 = 8;
+const MIN_PATH_WIDTH: f32 = 200;
+const TABLE_PADDING: f32 = 20;
+
+/// Reporter 窗口状态只持有应用对象和报告指针，不复制或释放报告中的字符串。
+app: *nanoui.App,
+report: *validator.ReportType,
+
+/// 创建长期存在的窗口状态；实际窗口关闭不会释放这份状态，调用方仍由 Veonida 持有。
+pub fn init(app: *nanoui.App, report: *validator.ReportType) Self {
+    return .{ .app = app, .report = report };
+}
+
+/// 以独立窗口展示最近一次验证报告；窗口宽度能容纳路径、类型和严重级别三列。
+pub fn open(self: *Self) !void {
+    std.log.info("Starting reporter GUI...", .{});
+
+    _ = try self.app.newWindow(.{
+        .title = "Reporter - Veonida",
+        .content = .{ .view = .init(self, Self.view) },
+        .width = 760,
+        .height = 480,
+        .resizable = true,
+    });
+}
+
+/// 按 CLI 的三列顺序绘制表头和 issue；固定最大高度让大量 issue 可纵向滚动。
+pub fn view(self: *Self, c: *ui.Context) void {
+    const col = ui.div(c).column().sizeFull().gap(8).p(10).bg(.{ .r = 0.98, .g = 0.96, .b = 0.88, .a = 1.0 });
+    defer col.end();
+
+    ui.text(c, "验证问题", .{});
+
+    self.report.sortIssues();
+
+    if (self.report.issues.items.len == 0) {
+        ui.text(c, "没有发现验证问题", .{});
+        return;
+    }
+
+    // 外层表格占据剩余高度，但只负责容纳固定表头和可滚动表体，不参与滚动。
+    const table = ui.div(c).column().wFull().grow().clip().border(.{ .r = 0.75, .g = 0.72, .b = 0.62, .a = 1.0 });
+    defer table.end();
+
+    // 表头不进入滚动容器，因此纵向滚动 issue 时表头始终停留在原位。
+    drawRow(c, "Path", "Kind", "Severity", true);
+
+    // 表体占据表格剩余高度，滚动时不会移动上方表头。
+    const body = ui.div(c).column().wFull().grow().scrollY().clip();
+    defer body.end();
+
+    for (self.report.issues.items, 0..) |issue, index| {
+        _ = ui.keyInt(c, @intCast(index + 1));
+        drawIssueRow(c, issue);
+    }
+}
+
+/// 每一行采用固定比例布局，使表格列宽稳定且不会因最长路径而撑宽窗口。
+fn drawIssueRow(c: *ui.Context, issue: validator.Issue) void {
+    const row = ui.div(c).row().wFull().gap(8).py(5);
+    defer row.end();
+
+    drawFixedCell(c, issue.path, pathWidth(c));
+    drawCell(c, @tagName(issue.kind), 150, false);
+
+    const severity = @tagName(issue.severity);
+    const color: ui.Color = if (issue.severity == .fatal)
+        .{ .r = 0.75, .g = 0.12, .b = 0.12, .a = 1.0 }
+    else
+        .{ .r = 0.75, .g = 0.45, .b = 0.05, .a = 1.0 };
+    drawColoredCell(c, severity, 100, color);
+}
+
+/// 表头复用普通行布局，并以加粗文本区分字段名称。
+fn drawRow(c: *ui.Context, path: []const u8, kind: []const u8, severity: []const u8, _: bool) void {
+    const row = ui.div(c).row().wFull().gap(8).py(6).bg(.{ .r = 0.94, .g = 0.92, .b = 0.84, .a = 1.0 });
+    defer row.end();
+
+    drawFixedCell(c, path, pathWidth(c));
+    drawCell(c, kind, 150, true);
+    drawCell(c, severity, 100, true);
+}
+
+/// 路径列宽由窗口和固定列统一计算；窄窗口保留最小宽度，避免各行轨道漂移。
+fn pathWidth(c: *ui.Context) f32 {
+    const available = c.size.w - TABLE_PADDING;
+    return @max(MIN_PATH_WIDTH, available - KIND_WIDTH - SEVERITY_WIDTH - COLUMN_GAP * 2);
+}
+
+fn drawFixedCell(c: *ui.Context, text: []const u8, width: f32) void {
+    const cell = ui.div(c).w(width).h(20).itemsStart().clip();
+    defer cell.end();
+    ui.text(c, text, .{});
+}
+
+/// 普通文本格只设置固定宽度和内部裁剪，过长路径不会改变表格宽度。
+fn drawCell(c: *ui.Context, text: []const u8, width: f32, _: bool) void {
+    const cell = ui.div(c).w(width).h(20).itemsStart().clip();
+    defer cell.end();
+    ui.text(c, text, .{});
+}
+
+/// 严重级别使用主题外的警示色，让 fatal 和 non_fatal 在行中能快速区分。
+fn drawColoredCell(c: *ui.Context, text: []const u8, width: f32, color: ui.Color) void {
+    const cell = ui.div(c).w(width).h(20).itemsCenter();
+    defer cell.end();
+    ui.text(c, text, .{ .color = color });
+}

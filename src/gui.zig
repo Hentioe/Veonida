@@ -9,6 +9,7 @@ const Manifest = @import("Manifest.zig");
 const validator = @import("validator.zig");
 const embeded = @import("embeded.zig");
 const status_alert = @import("gui/status_alert.zig");
+const Reporter = @import("gui/Reporter.zig");
 const LabeledSection = @import("gui/LabeledSection.zig");
 const shared = @import("gui/shared.zig");
 
@@ -18,6 +19,7 @@ pub fn run(app_init: std.process.Init) !void {
     defer app.destroy();
 
     var veonida: Veonida = .init(app, app_init.io, app_init.gpa);
+    veonida.reporter = Reporter.init(app, &veonida.report);
     veonida.window = try app.newWindow(.{
         .title = "Veonida (GTA VI 验证器)",
         .content = .{ .view = .init(&veonida, Veonida.view) },
@@ -83,6 +85,8 @@ const Veonida = struct {
     validation_started_at: ?Io.Timestamp = null,
     elapsed_milliseconds: ?i64 = null,
     status_description_buffer: [128]u8 = undefined,
+    report: validator.ReportType = .{ .issues = .empty },
+    reporter: Reporter = undefined,
     workers_slider_value: f32 = 4.0, // 初始值为 4 个线程
     workers_count: usize = 4, // 实际线程数，取自 workers_slider_value 的整数部分
 
@@ -102,14 +106,17 @@ const Veonida = struct {
     fn onClose(ctx: *anyopaque, _: *nanoui.Window) void {
         const h: *Veonida = @ptrCast(@alignCast(ctx));
         h.cancellation.cancel(); // 关闭时停止验证线程
+
+        h.report.deinit(h.gpa);
+        h.report = .{ .issues = .empty };
     }
 
     fn view(h: *Veonida, c: *ui.Context) void {
-        const col = ui.div(c).column().justifyBetween().sizeFull().p(shared.PADDING).bg(shared.COLOR_BG); // 全屏居中
+        const col = ui.div(c).column().justifyBetween().sizeFull().gap(shared.GAP_PRIMARY).p(shared.PADDING).bg(shared.COLOR_BG); // 全屏居中
         defer col.end();
 
         { // 顶部容器
-            const col_t = ui.div(c).column().center().gap(8).pb(4);
+            const col_t = ui.div(c).column().center().gap(shared.GAP_PRIMARY);
             defer col_t.end();
             { // 路径
                 const path_section = LabeledSection.begin(c, "游戏路径");
@@ -165,7 +172,7 @@ const Veonida = struct {
                     ui.textf(c, .{}, "{d}", .{h.workers_count});
                 }
 
-                status_alert.draw(c, .neutral, "提示", "瓶颈通常在硬盘读速上，线程数并不是越多越好。");
+                _ = status_alert.draw(c, .neutral, "提示", "瓶颈通常在硬盘读速上，线程数并不是越多越好。", .{});
             }
             { // 显示状态
                 const status_section = LabeledSection.begin(c, "状态");
@@ -189,15 +196,25 @@ const Veonida = struct {
                     else => .info,
                 };
                 const desc = h.statusDescription();
-                status_alert.draw(c, status, title, desc);
+                const status_clicked = status_alert.draw(c, status, title, desc, .{
+                    .clickable = h.state == .report,
+                    .tooltip = if (h.state == .report) "查看验证状态详情" else "",
+                });
+                if (status_clicked) {
+                    h.reporter.open() catch |err| std.log.err("Failed to open reporter: {s}", .{@errorName(err)});
+                }
             }
+        }
+        { // 中间容器
+            const col_m = ui.div(c).column().sizeFull();
+            defer col_m.end();
+            // 进度网格
+            progressGrid(c, h.progress_percent.load(.acquire));
         }
 
         { // 底部容器
             const col_b = ui.div(c).column().gap(8).wFull();
             defer col_b.end();
-            // 进度网格
-            progressGrid(c, h.progress_percent.load(.acquire));
             {
                 const col_pb = ui.div(c).column().itemsCenter().gap(2).wFull();
                 defer col_pb.end();
@@ -274,15 +291,15 @@ const Veonida = struct {
     fn progressGrid(c: *ui.Context, progress_percent: u8) void {
         const filled = @min(progress_percent, shared.GRID_CELL_COUNT);
         // 卡片提供固定内边距、浅色纯色背景和圆角，使进度网格拥有独立视觉边界。
-        const card = ui.div(c).column().wFull().p(shared.PADDING_SECONDARY).rounded(shared.RADIUS_PRIMARY).bg(shared.COLOR_BG_SECONDARY);
+        const card = ui.div(c).column().sizeFull().justifyCenter().p(shared.PADDING_SECONDARY).rounded(shared.RADIUS_PRIMARY).bg(shared.COLOR_BG_SECONDARY);
         defer card.end();
 
-        const grid = ui.div(c).column().itemsCenter().gap(shared.GRID_GAP).wFull();
+        const grid = ui.div(c).column().gap(shared.GRID_GAP).wFull();
         defer grid.end();
 
         for (0..shared.GRID_ROWS) |row| {
-            // 每行独占网格宽度，并在左右及格子间均匀分布 20 个单元格。
-            const row_div = ui.div(c).row().wFull().justifyBetween().gap(shared.GRID_GAP);
+            // 保持整行全宽，并用 space-between 将剩余宽度均匀分配到格子之间，使左右格子贴近卡片内边缘。
+            const row_div = ui.div(c).row().wFull().justifyBetween();
             defer row_div.end();
 
             for (0..shared.GRID_COLUMNS) |column| {
@@ -355,9 +372,13 @@ const Veonida = struct {
                 .{ .err = "验证过程中出现错误" };
             return;
         };
-        defer report.deinit(h.gpa);
 
         const status = report.status();
+        report.sortIssues();
+
+        h.report.deinit(h.gpa);
+        h.report = report;
+
         h.state = .{ .report = status };
         std.log.info("Validation completed with status: {t}", .{status});
         report.printTable(h.io, h.gpa) catch {};
