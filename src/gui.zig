@@ -8,6 +8,7 @@ const kit = nanoui.kit;
 const Manifest = @import("Manifest.zig");
 const validator = @import("validator.zig");
 const embeded = @import("embeded.zig");
+const theme = @import("gui/theme.zig");
 const status_alert = @import("gui/status_alert.zig");
 const Reporter = @import("gui/Reporter.zig");
 const LabeledSection = @import("gui/LabeledSection.zig");
@@ -21,10 +22,11 @@ pub fn run(app_init: std.process.Init) !void {
     var veonida: Veonida = .init(app, app_init.io, app_init.gpa);
     veonida.reporter = Reporter.init(app, &veonida.report);
     veonida.window = try app.newWindow(.{
-        .title = "Veonida (GTA VI 验证器)",
+        .title = "Veonida - GTA6 文件验证",
         .content = .{ .view = .init(&veonida, Veonida.view) },
         .width = shared.WINDOW_WIDTH,
         .height = shared.WINDOW_HEIGHT,
+        .theme = theme.get(),
         .on_close = .{ .ctx = &veonida, .func = Veonida.onClose },
         .resizable = false,
     });
@@ -112,18 +114,24 @@ const Veonida = struct {
     }
 
     fn view(h: *Veonida, c: *ui.Context) void {
-        const col = ui.div(c).column().justifyBetween().sizeFull().gap(shared.GAP_PRIMARY).p(shared.PADDING).bg(shared.COLOR_BG); // 全屏居中
+        const col = ui.div(c)
+            .column()
+            .p(shared.PADDING)
+            .gap(shared.GAP_PRIMARY)
+            .bg(shared.COLOR_BG_PRIMIARY)
+            .justifyBetween()
+            .sizeFull();
         defer col.end();
 
         { // 顶部容器
             const col_t = ui.div(c).column().center().gap(shared.GAP_PRIMARY);
             defer col_t.end();
             { // 路径
-                const path_section = LabeledSection.begin(c, "游戏路径");
-                defer path_section.end();
+                const sec_p = LabeledSection.begin(c, "游戏路径");
+                defer sec_p.end();
                 {
-                    const path_row = ui.div(c).row().gap(4).wFull();
-                    defer path_row.end();
+                    const row_p = ui.div(c).row().gap(4).itemsCenter().wFull();
+                    defer row_p.end();
 
                     { // grow 控制文本框占据剩余宽度，同时 scroll_x 和 clip 防止文本内容撑宽整行。
                         _ = c.open(.{ .direction = .row, .grow = 1, .scroll_x = true, .clip = true }, null);
@@ -134,7 +142,7 @@ const Veonida = struct {
                             .width = .fill,
                         });
                     }
-                    if (ui.button(c, "新路径", .{}).clicked) {
+                    if (ui.button(c, "选择文件夹", .{}).clicked) {
                         // 原生目录选择必须在主线程执行，现有平台分支负责把操作安全排入事件循环。
                         if (comptime builtin.os.tag == .macos) {
                             nanoui.App.soon(h, chooseRoot);
@@ -144,8 +152,8 @@ const Veonida = struct {
                     }
                 }
             }
-            { // 预设版本
-                const preset_section = LabeledSection.begin(c, "预设版本");
+            { // 预设基准
+                const preset_section = LabeledSection.begin(c, "验证基准");
                 defer preset_section.end();
 
                 // kit.select 接收应用持有的索引指针，并在本帧选择变化时更新状态。
@@ -172,7 +180,7 @@ const Veonida = struct {
                     ui.textf(c, .{}, "{d}", .{h.workers_count});
                 }
 
-                _ = status_alert.draw(c, .neutral, "提示", "瓶颈通常在硬盘读速上，线程数并不是越多越好。", .{});
+                _ = status_alert.draw(c, .neutral, "提示", "线程数不是越多越好，请考虑硬盘瓶颈。", .{});
             }
             { // 显示状态
                 const status_section = LabeledSection.begin(c, "状态");
@@ -289,14 +297,21 @@ const Veonida = struct {
 
     // 进度网格组件
     fn progressGrid(c: *ui.Context, progress_percent: u8) void {
-        const filled = @min(progress_percent, shared.GRID_CELL_COUNT);
         // 卡片提供固定内边距、浅色纯色背景和圆角，使进度网格拥有独立视觉边界。
-        const card = ui.div(c).column().sizeFull().justifyCenter().p(shared.PADDING_SECONDARY).rounded(shared.RADIUS_PRIMARY).bg(shared.COLOR_BG_SECONDARY);
+        const card = ui.div(c)
+            .column()
+            .p(shared.PADDING_SECONDARY)
+            .bg(shared.COLOR_BG_SECONDARY)
+            .rounded(shared.RADIUS_PRIMARY)
+            .border(shared.COLOR_CARD_BORDER)
+            .justifyCenter()
+            .sizeFull();
         defer card.end();
 
         const grid = ui.div(c).column().gap(shared.GRID_GAP).wFull();
         defer grid.end();
 
+        const filled = @min(progress_percent, shared.GRID_CELL_COUNT);
         for (0..shared.GRID_ROWS) |row| {
             // 保持整行全宽，并用 space-between 将剩余宽度均匀分配到格子之间，使左右格子贴近卡片内边缘。
             const row_div = ui.div(c).row().wFull().justifyBetween();
@@ -304,11 +319,11 @@ const Veonida = struct {
 
             for (0..shared.GRID_COLUMNS) |column| {
                 const cell_index = row * shared.GRID_COLUMNS + column;
-                // 顺序点亮网格；半透明浅色表示未完成，柔和浅绿表示已经完成。
+                // 顺序点亮网格；偏白浅灰表示未完成，柔和浅绿表示已经完成。
                 const cell_color = if (cell_index < filled)
                     shared.COLOR_GRID_GREEN
                 else
-                    shared.COLOR_GRID_TRANSPARENT;
+                    shared.COLOR_GRID_INCOMPLETE;
                 // 小方块本身同样使用圆角，使它看起来像精致的分段进度指示器。
                 ui.div(c).size(shared.GRID_CELL_SIZE, shared.GRID_CELL_SIZE).rounded(shared.GRID_CELL_RADIUS).bg(cell_color).end();
             }

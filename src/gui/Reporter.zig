@@ -2,6 +2,7 @@ const std = @import("std");
 const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const validator = @import("../validator.zig");
+const shared = @import("shared.zig");
 const Self = @This();
 
 /// 表格固定列宽和每行间距；路径列是唯一随窗口变化的轨道。
@@ -25,7 +26,7 @@ pub fn open(self: *Self) !void {
     std.log.info("Starting reporter GUI...", .{});
 
     _ = try self.app.newWindow(.{
-        .title = "Reporter - Veonida",
+        .title = "Veonida - 验证报告",
         .content = .{ .view = .init(self, Self.view) },
         .width = 760,
         .height = 480,
@@ -35,7 +36,7 @@ pub fn open(self: *Self) !void {
 
 /// 按 CLI 的三列顺序绘制表头和 issue；固定最大高度让大量 issue 可纵向滚动。
 pub fn view(self: *Self, c: *ui.Context) void {
-    const col = ui.div(c).column().sizeFull().gap(8).p(10).bg(.{ .r = 0.98, .g = 0.96, .b = 0.88, .a = 1.0 });
+    const col = ui.div(c).column().sizeFull().gap(8).p(10).bg(shared.COLOR_BG_PRIMIARY);
     defer col.end();
 
     ui.text(c, "验证问题", .{});
@@ -82,7 +83,7 @@ fn drawIssueRow(c: *ui.Context, issue: validator.Issue) void {
 
 /// 表头复用普通行布局，并以加粗文本区分字段名称。
 fn drawRow(c: *ui.Context, path: []const u8, kind: []const u8, severity: []const u8, _: bool) void {
-    const row = ui.div(c).row().wFull().gap(8).py(6).bg(.{ .r = 0.94, .g = 0.92, .b = 0.84, .a = 1.0 });
+    const row = ui.div(c).row().wFull().gap(8).py(6);
     defer row.end();
 
     drawFixedCell(c, path, pathWidth(c));

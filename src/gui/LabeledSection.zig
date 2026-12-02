@@ -11,11 +11,18 @@ container: ui.Div,
 /// 创建一个“全宽 column + label”的通用 section 对象。
 /// 它会先打开自身外层容器，再绘制统一 label；具体内容由调用方继续写入。
 pub fn begin(c: *ui.Context, label: []const u8) Self {
-    const container = ui.div(c).column().p(shared.PADDING_SECONDARY).rounded(shared.RADIUS_PRIMARY).bg(shared.COLOR_BG_SECONDARY).wFull();
+    const container = ui.div(c)
+        .column()
+        .p(shared.PADDING_SECONDARY)
+        .bg(shared.COLOR_BG_SECONDARY)
+        .rounded(shared.RADIUS_PRIMARY)
+        .border(shared.COLOR_CARD_BORDER)
+        .gap(6)
+        .wFull();
 
     ui.text(c, label, .{
-        .size = 14,
-        .weight = .medium,
+        .size = 13,
+        .weight = .bold,
         .color = shared.COLOR_TEXT_LABEL,
     });
 
