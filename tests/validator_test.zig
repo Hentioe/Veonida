@@ -42,6 +42,17 @@ test "validator accepts a matching fixture manifest" {
     );
     defer report.deinit(std.testing.allocator);
 
+    var saw_file_match = false;
+    var saw_dir_match = false;
+    var saw_symlink_match = false;
+    for (report.results.items) |result| {
+        if (result.kind == .file_matched) saw_file_match = true;
+        if (result.kind == .dir_matched) saw_dir_match = true;
+        if (result.kind == .symlink_matched) saw_symlink_match = true;
+    }
+    try std.testing.expect(saw_file_match);
+    try std.testing.expect(saw_dir_match);
+    try std.testing.expect(saw_symlink_match);
     try std.testing.expect(report.status() == .valid);
 }
 
@@ -160,7 +171,7 @@ test "validator reports file size mismatch" {
 
     // 只按精确状态和规范化路径查找，避免测试被报告中新增或缺失条目的顺序影响。
     var found_size_mismatch = false;
-    for (report.issues.items) |issue| {
+    for (report.results.items) |issue| {
         if (issue.kind == .file_size_mismatch and
             std.mem.eql(u8, issue.path, "Game.exe"))
         {
@@ -219,7 +230,7 @@ test "validator reports fatal file hash mismatch" {
 
     // 哈希差异必须立即成为报告中的致命状态，不能继续汇总其他本地条目。
     var found_hash_mismatch = false;
-    for (report.issues.items) |issue| {
+    for (report.results.items) |issue| {
         if (issue.kind == .file_hash_mismatch and
             std.mem.eql(u8, issue.path, "Game.exe"))
         {
@@ -255,12 +266,12 @@ test "report sorts fatal issues before non-fatal issues" {
     );
     defer report.deinit(std.testing.allocator);
 
-    try report.appendIssue(std.testing.allocator, .file_added, "added.txt", null, null);
-    try report.appendIssue(std.testing.allocator, .file_size_mismatch, "changed.txt", null, null);
+    try report.appendResult(std.testing.allocator, .file_added, "added.txt", null, null);
+    try report.appendResult(std.testing.allocator, .file_size_mismatch, "changed.txt", null, null);
     report.sortIssues();
 
     var saw_non_fatal = false;
-    for (report.issues.items) |issue| {
+    for (report.results.items) |issue| {
         if (issue.severity == .non_fatal) saw_non_fatal = true;
         if (issue.severity == .fatal) try std.testing.expect(!saw_non_fatal);
     }

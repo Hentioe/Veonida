@@ -34,17 +34,17 @@ pub fn open(self: *Self) !void {
     });
 }
 
-/// 按 CLI 的三列顺序绘制表头和 issue；固定最大高度让大量 issue 可纵向滚动。
+/// 按 CLI 的三列顺序绘制表头和全部验证结果；固定最大高度让大量结果可纵向滚动。
 pub fn view(self: *Self, c: *ui.Context) void {
     const col = ui.div(c).column().sizeFull().gap(8).p(10).bg(shared.COLOR_BG_PRIMIARY);
     defer col.end();
 
-    ui.text(c, "验证问题", .{});
+    ui.text(c, "验证报告", .{});
 
-    self.report.sortIssues();
+    self.report.sortResults();
 
-    if (self.report.issues.items.len == 0) {
-        ui.text(c, "没有发现验证问题", .{});
+    if (self.report.results.items.len == 0) {
+        ui.text(c, "没有验证结果", .{});
         return;
     }
 
@@ -59,23 +59,25 @@ pub fn view(self: *Self, c: *ui.Context) void {
     const body = ui.div(c).column().wFull().grow().scrollY().clip();
     defer body.end();
 
-    for (self.report.issues.items, 0..) |issue, index| {
+    for (self.report.results.items, 0..) |result, index| {
         _ = ui.keyInt(c, @intCast(index + 1));
-        drawIssueRow(c, issue);
+        drawResultRow(c, result);
     }
 }
 
 /// 每一行采用固定比例布局，使表格列宽稳定且不会因最长路径而撑宽窗口。
-fn drawIssueRow(c: *ui.Context, issue: validator.Issue) void {
+fn drawResultRow(c: *ui.Context, result: validator.ValidationResult) void {
     const row = ui.div(c).row().wFull().gap(8).py(5);
     defer row.end();
 
-    drawFixedCell(c, issue.path, pathWidth(c));
-    drawCell(c, @tagName(issue.kind), 150, false);
+    drawFixedCell(c, result.path, pathWidth(c));
+    drawCell(c, @tagName(result.kind), 150, false);
 
-    const severity = @tagName(issue.severity);
-    const color: ui.Color = if (issue.severity == .fatal)
+    const severity = @tagName(result.severity);
+    const color: ui.Color = if (result.severity == .fatal)
         .{ .r = 0.75, .g = 0.12, .b = 0.12, .a = 1.0 }
+    else if (result.severity == .passed)
+        .{ .r = 0.12, .g = 0.55, .b = 0.28, .a = 1.0 }
     else
         .{ .r = 0.75, .g = 0.45, .b = 0.05, .a = 1.0 };
     drawColoredCell(c, severity, 100, color);

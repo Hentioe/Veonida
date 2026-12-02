@@ -44,7 +44,10 @@ pub fn run(init: std.process.Init, cli: *Cli) !void {
     defer report.deinit(gpa);
 
     switch (report.status()) {
-        .valid => std.log.info("{s}{s}✔{s} All validations passed", .{ BOLD, GREEN, RESET }),
+        .valid => {
+            std.log.info("{s}{s}✔{s} All validations passed", .{ BOLD, GREEN, RESET });
+            try report.printTable(io, gpa);
+        },
         .non_fatal => {
             std.log.warn("{s}{s}!{s} Found issues:", .{ BOLD, YELLOW, RESET });
             try report.printTable(io, gpa);

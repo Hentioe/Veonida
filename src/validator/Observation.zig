@@ -42,7 +42,7 @@ pub fn collectHashSlots(
 ) Allocator.Error!bool {
     for (slots, 0..) |slot, index| {
         if (slot.hash_mismatch) {
-            try report.appendIssue(allocator, .file_hash_mismatch, tasks[index].relative, null, null);
+            try report.appendResult(allocator, .file_hash_mismatch, tasks[index].relative, null, null);
             freeSlots(allocator, slots);
             return true;
         }
@@ -51,7 +51,7 @@ pub fn collectHashSlots(
     for (slots, 0..) |slot, index| {
         if (slot.err) |err| {
             if (err == error.OperationCancelled) continue;
-            try report.appendIssue(allocator, .read_error, tasks[index].relative, null, null);
+            try report.appendResult(allocator, .read_error, tasks[index].relative, null, null);
             freeSlots(allocator, slots);
             return true;
         }
@@ -73,7 +73,7 @@ pub fn compareAddedEntries(
             findPath(manifest.dirs, file.path) == null and
             findSymlink(manifest.symlinks, file.path) == null)
         {
-            try report.appendIssue(allocator, .file_added, file.path, null, null);
+            try report.appendResult(allocator, .file_added, file.path, null, null);
         }
     }
     for (observation.dirs.items) |dir| {
@@ -81,7 +81,7 @@ pub fn compareAddedEntries(
             findFile(manifest.files, dir) == null and
             findSymlink(manifest.symlinks, dir) == null)
         {
-            try report.appendIssue(allocator, .dir_added, dir, null, null);
+            try report.appendResult(allocator, .dir_added, dir, null, null);
         }
     }
     for (observation.symlinks.items) |link| {
@@ -89,7 +89,7 @@ pub fn compareAddedEntries(
             findFile(manifest.files, link.path) == null and
             findPath(manifest.dirs, link.path) == null)
         {
-            try report.appendIssue(allocator, .symlink_added, link.path, null, null);
+            try report.appendResult(allocator, .symlink_added, link.path, null, null);
         }
     }
 }

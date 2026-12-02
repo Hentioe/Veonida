@@ -9,6 +9,10 @@ const parallel = @import("parallel.zig");
 const Report = @import("validator/Report.zig");
 const Observation = @import("validator/Observation.zig");
 
+// 新 API 使用中性验证结果命名；Issue* 别名保留给尚未迁移的外部调用方。
+pub const ResultKind = Report.ResultKind;
+pub const ResultSeverity = Report.ResultSeverity;
+pub const ValidationResult = Report.ValidationResult;
 pub const IssueKind = Report.IssueKind;
 pub const IssueSeverity = Report.IssueSeverity;
 pub const Issue = Report.Issue;
@@ -110,7 +114,7 @@ pub fn validate(
     try Manifest.validate(allocator, manifest);
 
     // 报告先创建空数组；errdefer 会释放已分配的 report 字符串和数组，避免失败后泄漏。
-    var report = Report{ .issues = .empty };
+    var report = Report{ .results = .empty };
     errdefer report.deinit(allocator);
 
     var root = Io.Dir.cwd().openDir(io, root_path, .{
@@ -118,7 +122,7 @@ pub fn validate(
         .follow_symlinks = false,
     }) catch {
         // 根目录无法打开属于读取错误报告，不伪装成清单校验成功后的逐项缺失。
-        try report.appendIssue(allocator, .read_error, root_path, null, null);
+        try report.appendResult(allocator, .read_error, root_path, null, null);
         return report;
     };
     defer root.close(io);
@@ -134,16 +138,11 @@ pub fn validate(
     try observeEntries(allocator, io, root, manifest.excludes, &observation, options.cancellation);
 
     // 链接变成普通文件是致命前置问题；先检查可避免启动哈希任务后才发现类型冲突。
-    if (try compareExpectedSymlinks(allocator, manifest.symlinks, &observation, &report, options.cancellation)) {
-        observation.deinit(allocator);
-        return report;
-    }
+    // 符号链接类型冲突会记录致命差异，但继续比对其余清单条目，报告完整呈现验证全貌。
+    _ = try compareExpectedSymlinks(allocator, manifest.symlinks, &observation, &report, options.cancellation);
 
-    // 尺寸不一致同样是致命前置问题，发现后立即结束，不继续目录和新增项比对。
-    if (try compareExpectedFiles(allocator, io, root, manifest.files, &observation, &report, options.workers, options)) {
-        observation.deinit(allocator);
-        return report;
-    }
+    // 尺寸和摘要不一致都是致命差异，但仍继续汇总目录、新增项与成功项。
+    _ = try compareExpectedFiles(allocator, io, root, manifest.files, &observation, &report, options.workers, options);
 
     // 非致命目录差异仍继续汇总，不会提前结束。
     try compareExpectedDirs(allocator, manifest.dirs, &observation, &report, options.cancellation);
@@ -239,11 +238,10 @@ fn compareExpectedFiles(
         if (findObservedFile(observation.files.items, expected.path)) |actual| {
             // 尺寸不一致是致命差异：记录后立即结束，不再创建其他哈希任务。
             if (actual.size != expected.size) {
-                try report.appendIssue(allocator, .file_size_mismatch, expected.path, null, null);
+                try report.appendResult(allocator, .file_size_mismatch, expected.path, null, null);
                 modified_files += 1;
                 reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
-                tasks.deinit(allocator);
-                return true;
+                continue;
             }
             const expected_hash = decodeHash(expected.hash) catch return error.InvalidDigest;
             try tasks.append(allocator, .{
@@ -255,11 +253,11 @@ fn compareExpectedFiles(
         } else if (findPath(observation.dirs.items, expected.path) != null or
             findSymlink(observation.symlinks.items, expected.path) != null)
         {
-            try report.appendIssue(allocator, .file_type_changed, expected.path, null, null);
+            try report.appendResult(allocator, .file_type_changed, expected.path, null, null);
             modified_files += 1;
             reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
         } else {
-            try report.appendIssue(allocator, .file_missing, expected.path, null, null);
+            try report.appendResult(allocator, .file_missing, expected.path, null, null);
             missing_files += 1;
             reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
         }
@@ -304,14 +302,17 @@ fn compareExpectedFiles(
     var fatal = false;
     for (slots, 0..) |slot, index| {
         if (slot.hash_mismatch) {
-            try report.appendIssue(allocator, .file_hash_mismatch, tasks.items[index].relative, null, null);
+            try report.appendResult(allocator, .file_hash_mismatch, tasks.items[index].relative, null, null);
             fatal = true;
         } else if (slot.err) |err| {
             if (err != error.OperationCancelled) {
-                try report.appendIssue(allocator, .read_error, tasks.items[index].relative, null, null);
+                try report.appendResult(allocator, .read_error, tasks.items[index].relative, null, null);
                 fatal = true;
             }
-        } else {}
+        } else {
+            // 摘要未差异且无读取错误，说明尺寸和摘要都符合清单。
+            try report.appendResult(allocator, .file_matched, tasks.items[index].relative, null, null);
+        }
     }
     freeHashSlots(allocator, slots);
     tasks.deinit(allocator);
@@ -331,13 +332,16 @@ fn compareExpectedDirs(
         if (cancellation) |cancel| {
             if (cancel.isCancelled()) return error.OperationCancelled;
         }
-        if (findPath(observation.dirs.items, expected) != null) continue;
+        if (findPath(observation.dirs.items, expected) != null) {
+            try report.appendResult(allocator, .dir_matched, expected, null, null);
+            continue;
+        }
         if (findObservedFile(observation.files.items, expected) != null or
             findSymlink(observation.symlinks.items, expected) != null)
         {
-            try report.appendIssue(allocator, .file_type_changed, expected, null, null);
+            try report.appendResult(allocator, .file_type_changed, expected, null, null);
         } else {
-            try report.appendIssue(allocator, .dir_missing, expected, null, null);
+            try report.appendResult(allocator, .dir_missing, expected, null, null);
         }
     }
 }
@@ -357,15 +361,17 @@ fn compareExpectedSymlinks(
         }
         if (findSymlink(observation.symlinks.items, expected.path)) |actual| {
             if (!std.mem.eql(u8, actual.target, expected.target)) {
-                try report.appendIssue(allocator, .link_target_changed, expected.path, expected.target, actual.target);
+                try report.appendResult(allocator, .link_target_changed, expected.path, expected.target, actual.target);
+            } else {
+                // 链接已存在且规范化目标完全一致，记录为通过项。
+                try report.appendResult(allocator, .symlink_matched, expected.path, null, null);
             }
         } else if (findObservedFile(observation.files.items, expected.path) != null) {
-            try report.appendIssue(allocator, .symlink_type_changed, expected.path, null, null);
-            return true;
+            try report.appendResult(allocator, .symlink_type_changed, expected.path, null, null);
         } else if (findPath(observation.dirs.items, expected.path) != null) {
-            try report.appendIssue(allocator, .symlink_type_changed, expected.path, null, null);
+            try report.appendResult(allocator, .symlink_type_changed, expected.path, null, null);
         } else {
-            try report.appendIssue(allocator, .symlink_missing, expected.path, null, null);
+            try report.appendResult(allocator, .symlink_missing, expected.path, null, null);
         }
     }
     return false;

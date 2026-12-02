@@ -115,7 +115,7 @@ const Veonida = struct {
     // 记录验证是否曾经开始以及实际持续时间。时间戳使用单调时钟，避免系统时钟调整影响用时。
     validation_started_at: ?Io.Timestamp = null,
     elapsed_milliseconds: ?i64 = null,
-    report: validator.ReportType = .{ .issues = .empty },
+    report: validator.ReportType = .{ .results = .empty },
     reporter: Reporter = undefined,
     workers_slider_value: f32 = 4.0, // 初始值为 4 个线程
     workers_count: usize = 4, // 实际线程数，取自 workers_slider_value 的整数部分
@@ -138,7 +138,7 @@ const Veonida = struct {
         h.cancellation.cancel(); // 关闭时停止验证线程
 
         h.report.deinit(h.gpa);
-        h.report = .{ .issues = .empty };
+        h.report = .{ .results = .empty };
     }
 
     fn view(h: *Veonida, c: *ui.Context) void {
@@ -197,8 +197,8 @@ const Veonida = struct {
                 const thread_section = LabeledSection.begin(c, "工作线程");
                 defer thread_section.end();
                 {
-                    const thread_row = ui.div(c).row().gap(6).itemsCenter().justifyBetween().wFull();
-                    defer thread_row.end();
+                    const row_t = ui.div(c).row().gap(6).itemsCenter().justifyBetween().wFull();
+                    defer row_t.end();
                     // 滑块
                     if (ui.slider(c, &h.workers_slider_value, .{ .max = 32, .min = 1, .width = .fill })) {
                         h.workers_slider_value = @round(h.workers_slider_value); // 步进 1.0
@@ -210,8 +210,8 @@ const Veonida = struct {
 
                 _ = status_alert.draw(c, .neutral, "提示", "线程数不是越多越好，请考虑硬盘瓶颈。", .{});
             }
-            { // 工作状态
-                const sec_s = LabeledSection.begin(c, "工作状态");
+            { // 状态
+                const sec_s = LabeledSection.begin(c, "状态");
                 defer sec_s.end();
 
                 // 工作状态组件独立绘制图标、四项计数和耗时，避免状态快照逻辑继续堆积在主视图。
@@ -237,7 +237,7 @@ const Veonida = struct {
                 // 状态 alert 放在统计数值上方，让用户先看到验证状态，再查看具体计数。
                 const status_clicked = status_alert.draw(c, status, title, desc, .{
                     .clickable = h.state == .report,
-                    .tooltip = if (h.state == .report) "查看验证状态详情" else "",
+                    .tooltip = if (h.state == .report) "查看验证报告" else "",
                 });
                 if (status_clicked) {
                     h.reporter.open() catch |err| std.log.err("Failed to open reporter: {s}", .{@errorName(err)});
@@ -265,36 +265,60 @@ const Veonida = struct {
                 defer col_pb.end();
                 // 进度条
                 kit.progress(c, if (h.state == .validating) null else 0, .{});
-                // 按钮
-                const validating = h.state == .validating;
-                if (ui.button(c, if (validating) "停止" else "验证", .{
-                    .width = .fill,
-                    .size = 18,
-                    .variant = .primary,
-                }).clicked) {
-                    if (validating) {
-                        // 停止按钮只发布协作取消标志，不强制杀死工作线程或破坏报告内存。
-                        h.cancellation.cancel();
-                        return;
+                { // 按钮行
+                    const row_b = ui.div(c).row().gap(8).justifyBetween().wFull();
+                    defer row_b.end();
+                    var inter_l: ui.Interaction = undefined; // 左侧按钮交互
+                    var inter_r: ui.Interaction = undefined; // 右侧按钮交互
+                    if (h.state == .report) {
+                        inter_l = ui.button(c, "查看报告", .{
+                            .width = .fill,
+                            .size = 18,
+                            .variant = .secondary,
+                        });
+                        if (inter_l.clicked) {
+                            h.reporter.open() catch |err| std.log.err("Failed to open reporter: {s}", .{@errorName(err)});
+                        }
                     }
-                    if (h.preset_choice == null) {
-                        h.state = .{ .err = "请选择预设版本" };
-                        return;
+                    if (h.state == .validating) {
+                        inter_r = ui.button(c, "停止", .{
+                            .width = .fill,
+                            .size = 18,
+                            .variant = .danger,
+                        });
+                    } else {
+                        const t = if (h.state == .report) "重新验证" else "验证";
+                        inter_r = ui.button(c, t, .{
+                            .width = .fill,
+                            .size = 18,
+                            .variant = .primary,
+                        });
                     }
-                    h.state = .validating;
-                    h.cancellation.reset();
-                    h.progress.reset();
-                    // 在实际线程启动前记录开始时间；若线程创建失败，立即清除时间，避免展示虚假的用时。
-                    h.validation_started_at = Io.Timestamp.now(h.io, .awake);
-                    h.elapsed_milliseconds = null;
-                    const t = std.Thread.spawn(.{}, validateWork, .{ h, c }) catch |err| {
-                        std.log.err("Failed to spawn validation thread: {t}", .{err});
-                        h.validation_started_at = null;
-                        h.state = .{ .err = "线程启动失败" };
-                        return;
-                    };
+                    if (inter_r.clicked) {
+                        if (h.state == .validating) {
+                            // 停止按钮只发布协作取消标志，不强制杀死工作线程或破坏报告内存。
+                            h.cancellation.cancel();
+                            return;
+                        }
+                        if (h.preset_choice == null) {
+                            h.state = .{ .err = "请选择预设版本" };
+                            return;
+                        }
+                        h.state = .validating;
+                        h.cancellation.reset();
+                        h.progress.reset();
+                        // 在实际线程启动前记录开始时间；若线程创建失败，立即清除时间，避免展示虚假的用时。
+                        h.validation_started_at = Io.Timestamp.now(h.io, .awake);
+                        h.elapsed_milliseconds = null;
+                        const t = std.Thread.spawn(.{}, validateWork, .{ h, c }) catch |err| {
+                            std.log.err("Failed to spawn validation thread: {t}", .{err});
+                            h.validation_started_at = null;
+                            h.state = .{ .err = "线程启动失败" };
+                            return;
+                        };
 
-                    t.detach();
+                        t.detach();
+                    }
                 }
             }
         }
@@ -431,7 +455,7 @@ const Veonida = struct {
         };
 
         const status = report.status();
-        report.sortIssues();
+        report.sortResults();
 
         h.report.deinit(h.gpa);
         h.report = report;

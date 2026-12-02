@@ -4,7 +4,13 @@ const Allocator = std.mem.Allocator;
 const pt = @import("prettytable");
 const Self = @This();
 
-pub const IssueKind = enum {
+pub const ResultKind = enum {
+    /// 文件验证通过，尺寸和摘要均与清单一致。
+    file_matched,
+    /// 目录存在且类型与清单一致。
+    dir_matched,
+    /// 符号链接存在且目标与清单一致。
+    symlink_matched,
     /// 文件缺失。
     file_missing,
     /// 文件新增。
@@ -31,8 +37,13 @@ pub const IssueKind = enum {
     read_error,
 
     /// 根据验证规则判断条目是致命差异还是可继续报告的非致命差异。
-    pub fn severity(self: IssueKind) IssueSeverity {
+    pub fn severity(self: ResultKind) ResultSeverity {
         return switch (self) {
+            .file_matched,
+            .dir_matched,
+            .symlink_matched,
+            => .passed,
+
             .file_size_mismatch,
             .file_hash_mismatch,
             .file_type_changed,
@@ -52,8 +63,10 @@ pub const IssueKind = enum {
     }
 };
 
-/// issue 的严重级别用于区分致命验证失败和可汇总的目录/条目差异。
-pub const IssueSeverity = enum {
+/// 验证条目的中性严重级别，同时表达通过、可汇总差异和致命差异。
+pub const ResultSeverity = enum {
+    /// 条目已通过对应验证规则。
+    passed,
     /// 可以继续汇总报告的差异。
     non_fatal,
     /// 导致验证结果无效的差异。
@@ -61,9 +74,9 @@ pub const IssueSeverity = enum {
 };
 
 /// 单条验证结果保存规范化路径；链接目标变化同时保存期望值和实际值。
-pub const Issue = struct {
-    kind: IssueKind,
-    severity: IssueSeverity,
+pub const ValidationResult = struct {
+    kind: ResultKind,
+    severity: ResultSeverity,
     path: []const u8,
     expected: ?[]const u8 = null,
     actual: ?[]const u8 = null,
@@ -79,62 +92,73 @@ pub const Status = enum {
     invalid,
 };
 
-/// 验证报告由独立分配的字符串组成，可以脱离清单和目录遍历的生命周期。
-issues: std.ArrayList(Issue),
+/// 验证报告保存通过项和差异项，全部由独立分配的字符串组成。
+results: std.ArrayList(ValidationResult),
 
-/// 逐一释放 issue 对象引用的路径文本、期望目标和实际目标，再释放数组本体。
+// 保留旧公开名，避免外部调用方在重构期无法编译；新增代码应使用 ValidationResult。
+pub const IssueKind = ResultKind;
+pub const IssueSeverity = ResultSeverity;
+pub const Issue = ValidationResult;
+
+/// 逐一释放验证结果引用的路径文本、期望目标和实际目标，再释放数组本体。
 pub fn deinit(self: *Self, allocator: Allocator) void {
-    for (self.issues.items) |issue| {
-        allocator.free(issue.path);
-        if (issue.expected) |expected| allocator.free(expected);
-        if (issue.actual) |actual| allocator.free(actual);
+    for (self.results.items) |result| {
+        allocator.free(result.path);
+        if (result.expected) |expected| allocator.free(expected);
+        if (result.actual) |actual| allocator.free(actual);
     }
-    self.issues.deinit(allocator);
+    self.results.deinit(allocator);
 }
 
-/// 逐一遍历 issue，返回无差异、仅非致命差异或包含致命差异三种状态。
+/// 遍历全部验证结果：没有条目或只有通过项为 valid，有非致命差异为 non_fatal，含致命差异为 invalid。
 pub fn status(self: *const Self) Status {
-    if (self.issues.items.len == 0) return .valid;
-
-    for (self.issues.items) |issue| {
-        if (issue.severity == .fatal) return .invalid;
+    var saw_difference = false;
+    for (self.results.items) |result| {
+        if (result.severity == .fatal) return .invalid;
+        if (result.severity == .non_fatal) saw_difference = true;
     }
-    return .non_fatal;
+    return if (saw_difference) .non_fatal else .valid;
 }
 
-/// 打印前原地调整 issue 顺序，只影响表格展示，不改变报告状态或条目所有权。
+/// 打印前原地调整验证结果顺序，只影响表格展示，不改变报告状态或条目所有权。
 pub fn printTable(self: *Self, io: Io, gpa: Allocator) !void {
-    if (self.issues.items.len == 0) return;
+    if (self.results.items.len == 0) return;
     var table = pt.Table.init(gpa);
     defer table.deinit();
 
     table.setFormat(pt.FORMAT_BORDERS_ONLY);
     try table.setTitle(&.{ "Path", "Kind", "Severity" });
-    self.sortIssues();
-    for (self.issues.items) |issue| {
+    self.sortResults();
+    for (self.results.items) |result| {
         try table.addRow(&.{
-            issue.path,
-            @tagName(issue.kind),
-            @tagName(issue.severity),
+            result.path,
+            @tagName(result.kind),
+            @tagName(result.severity),
         });
     }
 
     try table.printStdout(io);
 }
 
-/// 致命 issue 排在前面，非致命 issue 排在后面；排序不改变条目所有权。
-pub fn sortIssues(self: *Self) void {
-    std.mem.sort(Issue, self.issues.items, {}, compareIssues);
+/// 致命差异、可汇总差异和通过项依次排列；排序不改变条目所有权。
+pub fn sortResults(self: *Self) void {
+    std.mem.sort(ValidationResult, self.results.items, {}, compareResults);
 }
 
-/// 致命条目优先；枚举比较将非致命差异自然放到致命差异之后。
-fn compareIssues(_: void, left: Issue, right: Issue) bool {
+// 兼容旧排序入口；内部统一按中性验证结果排序。
+pub fn sortIssues(self: *Self) void {
+    self.sortResults();
+}
+
+/// 排序顺序为致命、非致命、通过，便于用户优先发现需要处理的差异。
+fn compareResults(_: void, left: ValidationResult, right: ValidationResult) bool {
     if (left.severity == right.severity) return false;
-    return left.severity == .fatal;
+    return left.severity == .fatal or
+        (left.severity == .non_fatal and right.severity == .passed);
 }
 
 /// 文本复制到独立缓冲区；errdefer 会释放已成功分配的字段，避免悬空指针。
-pub fn appendIssue(
+pub fn appendResult(
     report: *Self,
     allocator: Allocator,
     kind: IssueKind,
@@ -158,11 +182,31 @@ pub fn appendIssue(
         null;
     errdefer if (owned_actual) |text| allocator.free(text);
 
-    try report.issues.append(allocator, .{
+    try report.results.append(allocator, .{
         .kind = kind,
         .severity = kind.severity(),
         .path = owned_path,
         .expected = owned_expected,
         .actual = owned_actual,
     });
+}
+
+// 兼容旧追加入口；新调用应使用 appendResult。
+pub fn appendIssue(
+    report: *Self,
+    allocator: Allocator,
+    kind: ResultKind,
+    path: []const u8,
+    expected: ?[]const u8,
+    actual: ?[]const u8,
+) Allocator.Error!void {
+    try report.appendResult(allocator, kind, path, expected, actual);
+}
+
+// 旧字段别名；报告迁移完成后可在外部调用方调整。
+pub fn hasIssues(self: *const Self) bool {
+    for (self.results.items) |result| {
+        if (result.severity != .passed) return true;
+    }
+    return false;
 }
