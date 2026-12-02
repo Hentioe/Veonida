@@ -381,7 +381,6 @@ const Veonida = struct {
 
         h.state = .{ .report = status };
         std.log.info("Validation completed with status: {t}", .{status});
-        report.printTable(h.io, h.gpa) catch {};
     }
 
     // 每次工作线程退出时计算耗时，所有成功或失败分支都通过同一个 defer 收口。
