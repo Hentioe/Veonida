@@ -203,11 +203,12 @@ const Veonida = struct {
                     { // grow 控制文本框占据剩余宽度，同时 scroll_x 和 clip 防止文本内容撑宽整行。
                         _ = c.open(.{ .direction = .row, .grow = 1, .scroll_x = true, .clip = true }, null);
                         defer c.end();
-                        _ = ui.textField(c, &h.root_path, .{
+                        const tr = ui.textField(c, &h.root_path, .{
                             .placeholder = "输入或选择路径",
                             .placeholder_color = shared.COLOR_TEXT_LABEL,
                             .width = .fill,
                         });
+                        if (tr.changed) h.resetStates(); // 用户手动输入新路径时清除旧状态
                     }
                     if (ui.button(c, "选择文件夹", .{}).clicked) {
                         // 原生目录选择必须在主线程执行，现有平台分支负责把操作安全排入事件循环。
@@ -364,6 +365,16 @@ const Veonida = struct {
         }
     }
 
+    fn resetStates(h: *Veonida) void {
+        std.log.info("Resetting states after root path change...", .{});
+        h.state = .none;
+        h.progress.reset();
+        h.validation_started_at = null;
+        h.elapsed_milliseconds = null;
+        h.report.deinit(h.gpa);
+        h.report = .{ .results = .empty };
+    }
+
     // 在主线程打开原生目录选择器，并把第一个且唯一的选择结果写入路径文本框。
     fn chooseRoot(ctx: ?*anyopaque) callconv(.c) void {
         const h: *Veonida = @ptrCast(@alignCast(ctx.?));
@@ -386,6 +397,7 @@ const Veonida = struct {
 
         // TextBuffer 会复制文本并负责后续生命周期，因此无需保留 dialog 分配的切片。
         h.root_path.set(selected[0]);
+        h.resetStates(); // 选择新路径后清除旧状态
     }
 
     // Linux 使用窗口所有者让原生对话框保持模态；其他桌面平台沿用通用 open 接口。
