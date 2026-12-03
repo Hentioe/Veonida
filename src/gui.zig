@@ -113,6 +113,8 @@ const Veonida = struct {
     /// GUI 持有取消对象，并把停止请求从主线程传给验证工作线程。
     cancellation: validator.Cancellation = .{},
     root_path: ui.TextBuffer = .{},
+    // root_path 是否可访问
+    root_path_accessible: bool,
     // 记录验证是否曾经开始以及实际持续时间。时间戳使用单调时钟，避免系统时钟调整影响用时。
     validation_started_at: ?Io.Timestamp = null,
     elapsed_milliseconds: ?i64 = null,
@@ -125,12 +127,22 @@ const Veonida = struct {
         var root_path: ui.TextBuffer = .{};
         // 使用现有夹具路径作为首次显示值，用户未选择新目录时保持原行为。
         root_path.set(DEFAULT_ROOT_PATH);
+        // 检查默认路径是否可访问
+        var root_path_accessible: bool = undefined;
+        if (Io.Dir.cwd().openFile(io, root_path.text(), .{ .mode = .read_only })) |file| {
+            file.close(io);
+            root_path_accessible = true;
+        } else |err| {
+            std.log.err("Failed to open default path: {s}, error: {t}", .{ root_path.text(), err });
+            root_path_accessible = false;
+        }
 
         return Veonida{
             .app = app,
             .io = io,
             .gpa = gpa,
             .root_path = root_path,
+            .root_path_accessible = root_path_accessible,
         };
     }
 
@@ -335,6 +347,7 @@ const Veonida = struct {
                             .width = .fill,
                             .size = 18,
                             .variant = .primary,
+                            .disabled = !h.root_path_accessible,
                         });
                     }
                     if (inter_r.clicked) {
@@ -375,6 +388,26 @@ const Veonida = struct {
         h.elapsed_milliseconds = null;
         h.report.deinit(h.gpa);
         h.report = .{ .results = .empty };
+        // 立即检查路径可访问性
+        h.checkPathAccessible();
+        if (!h.root_path_accessible) {
+            h.state = .{ .err = "路径不存在或不可访问" };
+        }
+    }
+
+    fn checkPathAccessible(h: *Veonida) void {
+        const path = h.root_path.text();
+        if (path.len == 0) {
+            h.root_path_accessible = false;
+        } else {
+            const file = Io.Dir.cwd().openFile(h.io, path, .{ .mode = .read_only }) catch |err| {
+                std.log.err("Failed to open path: {s}, error: {t}", .{ path, err });
+                h.root_path_accessible = false;
+                return;
+            };
+            defer file.close(h.io);
+            h.root_path_accessible = true;
+        }
     }
 
     // 在主线程打开原生目录选择器，并把第一个且唯一的选择结果写入路径文本框。
@@ -400,6 +433,7 @@ const Veonida = struct {
         // TextBuffer 会复制文本并负责后续生命周期，因此无需保留 dialog 分配的切片。
         h.root_path.set(selected[0]);
         h.resetStates(); // 选择新路径后清除旧状态
+        h.checkPathAccessible(); // 立即检查路径可访问性
     }
 
     // Linux 使用窗口所有者让原生对话框保持模态；其他桌面平台沿用通用 open 接口。
