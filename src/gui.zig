@@ -9,6 +9,7 @@ const Manifest = @import("Manifest.zig");
 const validator = @import("validator.zig");
 const embeded = @import("embeded.zig");
 const theme = @import("gui/theme.zig");
+const icons = @import("gui/icons.zig");
 const status_alert = @import("gui/status_alert.zig");
 const Reporter = @import("gui/Reporter.zig");
 const LabeledSection = @import("gui/LabeledSection.zig");
@@ -142,6 +143,44 @@ const Veonida = struct {
     }
 
     fn view(h: *Veonida, c: *ui.Context) void {
+        const root = ui.div(c).column().sizeFull();
+        defer root.end();
+        { // 导航栏
+            const row = ui.div(c).row().itemsCenter().justifyBetween().p(shared.PADDING).wFull();
+            defer row.end();
+            // 链接列表（左侧）
+            h.navList(c);
+            // 帮助（右侧）
+            h.navIconLink(c, "questionmark.circle", "#");
+        }
+        h.body(c);
+    }
+
+    fn navList(h: *Veonida, c: *ui.Context) void {
+        const col = ui.div(c).row().gap(20).itemsCenter();
+        defer col.end();
+        h.navLink(c, "doc.richtext", "介绍", "#");
+        h.navLink(c, "square.and.arrow.up", "提交版本", "#");
+        h.navLink(c, "arrow.triangle.branch", "仓库", "https://github.com/Hentioe/Veonida");
+    }
+
+    fn navLink(_: *Veonida, c: *ui.Context, icon: []const u8, label: []const u8, url: []const u8) void {
+        const row = ui.div(c).row().itemsCenter().gap(4);
+        defer row.end();
+        if (row.clicked()) _ = nanoui.shell.openUrl(url);
+        ui.icon(c, icon, .{ .size = 14 });
+        ui.text(c, label, .{ .weight = .medium });
+        _ = icons.external_link.view(c, .{ .color = shared.COLOR_TEXT_LABEL, .size = 10 });
+    }
+
+    fn navIconLink(_: *Veonida, c: *ui.Context, icon: []const u8, url: []const u8) void {
+        const row = ui.div(c);
+        defer row.end();
+        if (row.clicked()) _ = nanoui.shell.openUrl(url);
+        ui.icon(c, icon, .{ .size = 14 });
+    }
+
+    fn body(h: *Veonida, c: *ui.Context) void {
         const col = ui.div(c)
             .column()
             .p(shared.PADDING)
@@ -448,7 +487,7 @@ const Veonida = struct {
             std.log.err("Validation failed: {t}", .{err});
             // 用户主动停止时使用明确状态，而不是把协作取消误报成内部验证错误。
             h.state = if (h.cancellation.isCancelled())
-                .{ .err = "验证已停止" }
+                .{ .err = "验证已取消" }
             else
                 .{ .err = "验证过程中出现错误" };
             return;
