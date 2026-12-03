@@ -225,13 +225,15 @@ const Veonida = struct {
                 defer preset_section.end();
 
                 // kit.select 接收应用持有的索引指针，并在本帧选择变化时更新状态。
-                _ = kit.select(
+                const changed = kit.select(
                     c,
                     "preset",
                     SELECT_PRESETS,
                     &h.preset_choice,
                     .{ .placeholder = "未选择", .width = shared.WINDOW_WIDTH - shared.PADDING * 2 - shared.PADDING_SECONDARY * 2 },
                 );
+                if (changed) h.resetStates(); // 用户选择新预设时清除旧状态
+
             }
             { // 线程数
                 const thread_section = LabeledSection.begin(c, "工作线程");
@@ -366,7 +368,7 @@ const Veonida = struct {
     }
 
     fn resetStates(h: *Veonida) void {
-        std.log.info("Resetting states after root path change...", .{});
+        std.log.info("Resetting states...", .{});
         h.state = .none;
         h.progress.reset();
         h.validation_started_at = null;
