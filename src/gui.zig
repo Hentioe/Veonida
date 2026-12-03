@@ -24,7 +24,7 @@ pub fn run(app_init: std.process.Init) !void {
     var veonida: Veonida = .init(app, app_init.io, app_init.gpa);
     veonida.reporter = Reporter.init(app, &veonida.report);
     veonida.window = try app.newWindow(.{
-        .title = "Veonida - GTA6 文件验证",
+        .title = "Veonida - GTA 6 文件验证",
         .content = .{ .view = .init(&veonida, Veonida.view) },
         .width = shared.WINDOW_WIDTH,
         .height = shared.WINDOW_HEIGHT,
@@ -161,7 +161,7 @@ const Veonida = struct {
         defer col.end();
         h.navLink(c, "doc.richtext", "介绍", "#");
         h.navLink(c, "square.and.arrow.up", "提交版本", "#");
-        h.navLink(c, "arrow.triangle.branch", "仓库", "https://github.com/Hentioe/Veonida");
+        h.navLink(c, "arrow.triangle.branch", "开源", "https://github.com/Hentioe/Veonida");
     }
 
     fn navLink(_: *Veonida, c: *ui.Context, icon: []const u8, label: []const u8, url: []const u8) void {
@@ -170,7 +170,7 @@ const Veonida = struct {
         if (row.clicked()) _ = nanoui.shell.openUrl(url);
         ui.icon(c, icon, .{ .size = 14 });
         ui.text(c, label, .{ .weight = .medium });
-        _ = icons.external_link.view(c, .{ .color = shared.COLOR_TEXT_LABEL, .size = 10 });
+        _ = icons.external_link.view(c, .{ .color = shared.COLOR_ICON_LINK, .size = 10 });
     }
 
     fn navIconLink(_: *Veonida, c: *ui.Context, icon: []const u8, url: []const u8) void {
@@ -247,7 +247,7 @@ const Veonida = struct {
                     ui.textf(c, .{}, "{d}", .{h.workers_count});
                 }
 
-                _ = status_alert.draw(c, .neutral, "提示", "线程数不是越多越好，请考虑硬盘瓶颈。", .{});
+                _ = status_alert.draw(c, .neutral, "线程数不是越多越好，请考虑硬盘瓶颈。", .{});
             }
             { // 状态
                 const sec_s = LabeledSection.begin(c, "状态");
@@ -274,7 +274,8 @@ const Veonida = struct {
                 };
                 const desc = h.state.text();
                 // 状态 alert 放在统计数值上方，让用户先看到验证状态，再查看具体计数。
-                const status_clicked = status_alert.draw(c, status, title, desc, .{
+                const status_clicked = status_alert.draw(c, status, desc, .{
+                    .title = title,
                     .clickable = h.state == .report,
                     .tooltip = if (h.state == .report) "查看验证报告" else "",
                 });
