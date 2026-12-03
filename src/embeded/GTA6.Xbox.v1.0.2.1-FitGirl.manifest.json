@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "name": "GTA6",
+  "platform": "Xbox",
+  "version": "v1.0.2.1",
+  "source": "FitGirl",
+  "root_hash": "blake3-256:236bc81ec49b297bea74e78febda9b00d55cc133993743c490ae06fb47aa120b",
+  "excludes": [
+    "*.log"
+  ],
+  "files": [
+    {
+      "path": "MD5/QuickSFV.EXE",
+      "size": 103424,
+      "type": "file",
+      "hash": "blake3-256:35e638b475c58c24014a17bfe0ba882a1a2f1f8f8eafe7db1eececebf16220c4"
+    },
+    {
+      "path": "MD5/QuickSFV.ini",
+      "size": 155,
+      "type": "file",
+      "hash": "blake3-256:7ef30112526d3efd7cc7572881af652d49fea24b2e952ab1980fc712f060654e"
+    },
+    {
+      "path": "MD5/fitgirl-bins.md5",
+      "size": 340,
+      "type": "file",
+      "hash": "blake3-256:e53ed8f0d22f1a64183720ad52a01ddccc22cdc8184a7e1ec68c2a7b638e5cc1"
+    },
+    {
+      "path": "Verify BIN files before installation.bat",
+      "size": 69,
+      "type": "file",
+      "hash": "blake3-256:76d0f572433c1269ede5c531f7ba6277046f102a266a08a6840b74a3cef27a96"
+    },
+    {
+      "path": "fg-01.bin",
+      "size": 77715231585,
+      "type": "file",
+      "hash": "blake3-256:8f777db99e1baacc360be2715adfdc05532a2d11f5e560e75daf59e2c555dcb2"
+    },
+    {
+      "path": "fg-02.bin",
+      "size": 50609433875,
+      "type": "file",
+      "hash": "blake3-256:e2152dd4505d1e23a437589ce7baa56e0ad18cab4dd7ea38e075f4b8b3a21840"
+    },
+    {
+      "path": "fg-03.bin",
+      "size": 21765791855,
+      "type": "file",
+      "hash": "blake3-256:75f312e35c428af14c6b67db344e8910f7acb7d1bfc8c008f9d98e1dac989b03"
+    },
+    {
+      "path": "fg-04.bin",
+      "size": 7749438278,
+      "type": "file",
+      "hash": "blake3-256:8b3473c90b902c53aa206bb68079112db2f41dba09bfcd8415858dfac704a152"
+    },
+    {
+      "path": "fg-05.bin",
+      "size": 431912933,
+      "type": "file",
+      "hash": "blake3-256:e69f8e05231c4eb4cd674f57a73398f9b34aa27e2b87682169df94bc28964c6e"
+    },
+    {
+      "path": "fg-06.bin",
+      "size": 2307025,
+      "type": "file",
+      "hash": "blake3-256:f880e02c8bb1d5671c40ec1708e2bd5be2667fd397b1c513a7cf8db89591f3fe"
+    },
+    {
+      "path": "setup.exe",
+      "size": 7358596,
+      "type": "file",
+      "hash": "blake3-256:69960c9b44a9312a669930d3d5ead2e0c0f324d56d2f91437dc21e49c47aaa4e"
+    }
+  ],
+  "symlinks": [],
+  "dirs": [
+    "MD5"
+  ]
+}

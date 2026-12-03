@@ -565,4 +565,7 @@ fn progressPercent(info: validator.ProgressInfo) u8 {
 
 // todo: 此变量根据编译模式更改
 pub const DEFAULT_ROOT_PATH = "tests/fixtures/game";
-pub const SELECT_PRESETS: []const []const u8 = &.{embeded.NAME_GTA6_XBOX_V1_0_2_1_CYBERLEEK};
+pub const SELECT_PRESETS: []const []const u8 = &.{
+    embeded.NAME_GTA6_XBOX_V1_0_2_1_CYBERLEEK,
+    embeded.NAME_GTA6_XBOX_V1_0_2_1_FITGIRL,
+};
