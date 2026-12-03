@@ -146,7 +146,7 @@ const Veonida = struct {
         const root = ui.div(c).column().sizeFull();
         defer root.end();
         { // 导航栏
-            const row = ui.div(c).row().itemsCenter().justifyBetween().p(shared.PADDING).wFull();
+            const row = ui.div(c).row().itemsCenter().justifyBetween().p(shared.PADDING).border(shared.COLOR_CARD_BORDER).wFull();
             defer row.end();
             // 链接列表（左侧）
             h.navList(c);
