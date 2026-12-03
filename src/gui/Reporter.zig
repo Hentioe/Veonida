@@ -53,7 +53,7 @@ pub fn view(self: *Self, c: *ui.Context) void {
     defer table.end();
 
     // 表头不进入滚动容器，因此纵向滚动 issue 时表头始终停留在原位。
-    drawRow(c, "Path", "Kind", "Severity", true);
+    drawRow(c, "路径", "类型", "严重性", true);
 
     // 表体占据表格剩余高度，滚动时不会移动上方表头。
     const body = ui.div(c).column().wFull().grow().scrollY().clip();
@@ -71,9 +71,9 @@ fn drawResultRow(c: *ui.Context, result: validator.ValidationResult) void {
     defer row.end();
 
     drawFixedCell(c, result.path, pathWidth(c));
-    drawCell(c, @tagName(result.kind), 150, false);
+    drawCell(c, result.kind.zhName(), 150, false);
 
-    const severity = @tagName(result.severity);
+    const severity = result.severity.zhName();
     const color: ui.Color = if (result.severity == .fatal)
         .{ .r = 0.75, .g = 0.12, .b = 0.12, .a = 1.0 }
     else if (result.severity == .passed)

@@ -1,6 +1,14 @@
 const std = @import("std");
 const gta = @import("GTA_Validator");
 
+// 锚定中文表格映射，防止界面和 CLI 改回直接输出原始枚举 tag。
+test "validator enum names are localized" {
+    try std.testing.expectEqualStrings("摘要不一致", gta.validator.ResultKind.file_hash_mismatch.zhName());
+    try std.testing.expectEqualStrings("已通过", gta.validator.ResultSeverity.passed.zhName());
+    try std.testing.expectEqualStrings("非致命", gta.validator.ResultSeverity.non_fatal.zhName());
+    try std.testing.expectEqualStrings("致命", gta.validator.ResultSeverity.fatal.zhName());
+}
+
 // 固定夹具中同时包含普通文件、目录和三种符号链接；
 // 清单直接由预期条目构造，测试不会通过扫描器间接生成清单，避免把两条功能串在一起。
 test "validator accepts a matching fixture manifest" {

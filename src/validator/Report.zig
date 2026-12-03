@@ -36,6 +36,27 @@ pub const ResultKind = enum {
     /// 读取错误。
     read_error,
 
+    /// 将原始枚举 tag 映射为中文展示名称，为后续国际化保留稳定的枚举键。
+    pub fn zhName(self: ResultKind) []const u8 {
+        return switch (self) {
+            .file_matched => "文件匹配",
+            .dir_matched => "目录匹配",
+            .symlink_matched => "链接匹配",
+            .file_missing => "文件缺失",
+            .file_added => "文件新增",
+            .file_size_mismatch => "大小不一致",
+            .file_hash_mismatch => "摘要不一致",
+            .file_type_changed => "类型变化",
+            .dir_missing => "目录缺失",
+            .dir_added => "目录新增",
+            .symlink_missing => "链接缺失",
+            .symlink_added => "链接新增",
+            .symlink_type_changed => "链接类型变化",
+            .link_target_changed => "链接目标变化",
+            .read_error => "读取错误",
+        };
+    }
+
     /// 根据验证规则判断条目是致命差异还是可继续报告的非致命差异。
     pub fn severity(self: ResultKind) ResultSeverity {
         return switch (self) {
@@ -71,6 +92,15 @@ pub const ResultSeverity = enum {
     non_fatal,
     /// 导致验证结果无效的差异。
     fatal,
+
+    /// 将原始严重性 tag 映射为中文展示名称，后续语言切换可复用同一枚举键。
+    pub fn zhName(self: ResultSeverity) []const u8 {
+        return switch (self) {
+            .passed => "已通过",
+            .non_fatal => "非致命",
+            .fatal => "致命",
+        };
+    }
 };
 
 /// 单条验证结果保存规范化路径；链接目标变化同时保存期望值和实际值。
@@ -127,13 +157,13 @@ pub fn printTable(self: *Self, io: Io, gpa: Allocator) !void {
     defer table.deinit();
 
     table.setFormat(pt.FORMAT_BORDERS_ONLY);
-    try table.setTitle(&.{ "Path", "Kind", "Severity" });
+    try table.setTitle(&.{ "路径", "类型", "严重性" });
     self.sortResults();
     for (self.results.items) |result| {
         try table.addRow(&.{
             result.path,
-            @tagName(result.kind),
-            @tagName(result.severity),
+            result.kind.zhName(),
+            result.severity.zhName(),
         });
     }
 
