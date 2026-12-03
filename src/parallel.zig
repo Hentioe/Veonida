@@ -278,8 +278,8 @@ fn readHash(
     expected_size: u64,
 ) Error![32]u8 {
     var hasher = Blake3.init(.{});
-    // 固定 64 KiB 缓冲区限制每次读取内存占用，不随文件或条目数量增长。
-    var buffer: [64 * 1024]u8 = undefined;
+    // 固定 512 KiB 缓冲区限制每次读取内存占用，不随文件或条目数量增长。
+    var buffer: [512 * 1024]u8 = undefined;
     var read_total: u64 = 0;
 
     while (true) {

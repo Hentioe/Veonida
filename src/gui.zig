@@ -118,8 +118,8 @@ const Veonida = struct {
     elapsed_milliseconds: ?i64 = null,
     report: validator.ReportType = .{ .results = .empty },
     reporter: Reporter = undefined,
-    workers_slider_value: f32 = 4.0, // 初始值为 4 个线程
-    workers_count: usize = 4, // 实际线程数，取自 workers_slider_value 的整数部分
+    workers_slider_value: f32 = 6.0, // 初始值为 6 个线程
+    workers_count: usize = 6, // 实际线程数，取自 workers_slider_value 的整数部分
 
     fn init(app: *nanoui.App, io: Io, gpa: Allocator) Veonida {
         var root_path: ui.TextBuffer = .{};
