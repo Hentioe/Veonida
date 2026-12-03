@@ -48,8 +48,17 @@ pub fn view(self: *Self, c: *ui.Context) void {
         return;
     }
 
-    // 外层表格占据剩余高度，但只负责容纳固定表头和可滚动表体，不参与滚动。
-    const table = ui.div(c).column().wFull().grow().clip().border(.{ .r = 0.75, .g = 0.72, .b = 0.62, .a = 1.0 });
+    // 外层表格复用主界面的卡片配色和间距：圆角、暖色背景、统一边框共同构成独立内容面板。
+    // 卡片只负责承载固定表头和可滚动表体，滚动状态仍限定在内部表体容器中。
+    const table = ui.div(c)
+        .column()
+        .wFull()
+        .grow()
+        .clip()
+        .p(shared.PADDING_SECONDARY)
+        .bg(shared.COLOR_BG_SECONDARY)
+        .rounded(shared.RADIUS_PRIMARY)
+        .border(shared.COLOR_CARD_BORDER);
     defer table.end();
 
     // 表头不进入滚动容器，因此纵向滚动 issue 时表头始终停留在原位。
@@ -93,9 +102,9 @@ fn drawRow(c: *ui.Context, path: []const u8, kind: []const u8, severity: []const
     drawCell(c, severity, 100, true);
 }
 
-/// 路径列宽由窗口和固定列统一计算；窄窗口保留最小宽度，避免各行轨道漂移。
+/// 路径列宽由窗口、卡片内边距和固定列统一计算；窄窗口保留最小宽度，避免各行轨道漂移。
 fn pathWidth(c: *ui.Context) f32 {
-    const available = c.size.w - TABLE_PADDING;
+    const available = c.size.w - TABLE_PADDING - shared.PADDING_SECONDARY * 2;
     return @max(MIN_PATH_WIDTH, available - KIND_WIDTH - SEVERITY_WIDTH - COLUMN_GAP * 2);
 }
 
