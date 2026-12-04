@@ -54,8 +54,9 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    gui_exe.subsystem = .windows;
     gui_exe.root_module.addImport("logger", logger.module("logger"));
+    gui_exe.root_module.addWin32ResourceFile(.{ .file = b.path("res/app.rc") });
+    gui_exe.subsystem = .windows;
     b.installArtifact(gui_exe);
 
     addRunSteps(b, cli_exe, gui_exe);
