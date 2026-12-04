@@ -91,14 +91,13 @@ pub fn init(app: *nanoui.App, io: Io, gpa: Allocator) Self {
     // 使用现有夹具路径作为首次显示值，用户未选择新目录时保持原行为。
     root_path.set(DEFAULT_ROOT_PATH);
     // 检查默认路径是否可访问
-    var root_path_accessible: bool = undefined;
-    if (Io.Dir.cwd().openFile(io, root_path.text(), .{ .mode = .read_only })) |file| {
+    var root_path_accessible: bool = false;
+    if (root_path.buf.items.len != 0) (if (Io.Dir.cwd().openFile(io, root_path.text(), .{ .mode = .read_only })) |file| {
         file.close(io);
         root_path_accessible = true;
     } else |err| {
-        std.log.err("Failed to open default path: {s}, error: {t}", .{ root_path.text(), err });
-        root_path_accessible = false;
-    }
+        std.log.warn("Failed to open default path: {s}, error: {t}", .{ root_path.text(), err });
+    });
 
     return Self{
         .app = app,
@@ -518,9 +517,12 @@ fn applyProgressUpdate(ctx: ?*anyopaque) callconv(.c) void {
     update.ui_context.requestFrameFromAnyThread();
 }
 
-// todo: 此变量根据编译模式更改
-pub const DEFAULT_ROOT_PATH = "tests/fixtures/game";
-pub const SELECT_PRESETS: []const []const u8 = &.{
-    embeded.NAME_GTA6_XBOX_V1_0_2_1_CYBERLEEK,
-    embeded.NAME_GTA6_XBOX_V1_0_2_1_FITGIRL,
+pub const DEFAULT_ROOT_PATH = if (builtin.mode == .debug) "tests/fixtures/game" else "";
+pub const SELECT_PRESETS: []const []const u8 = blk: {
+    const all = [_][]const u8{
+        embeded.NAME_TEST_LINUX_0_0_1_DEV, // 仅 debug 存在
+        embeded.NAME_GTA6_XBOX_V1_0_2_1_CYBERLEEK,
+        embeded.NAME_GTA6_XBOX_V1_0_2_1_FITGIRL,
+    };
+    break :blk if (builtin.mode == .debug) &all else all[1..];
 };
