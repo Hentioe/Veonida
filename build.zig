@@ -10,7 +10,7 @@ pub fn build(b: *std.Build) void {
     const prettytable = b.dependency("prettytable", .{});
     const nanoui = b.dependency("nanoui", .{});
 
-    const mod = b.addModule("GTA_Validator", .{
+    const mod = b.addModule("veonida", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
     });
@@ -21,13 +21,13 @@ pub fn build(b: *std.Build) void {
     mod.addImport("nanoui", nanoui.module("nanoui"));
 
     const exe = b.addExecutable(.{
-        .name = "GTA_Validator",
+        .name = "veonida",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "GTA_Validator", .module = mod },
+                .{ .name = "veonida", .module = mod },
             },
         }),
     });
@@ -48,7 +48,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "GTA_Validator", .module = mod },
+            .{ .name = "veonida", .module = mod },
             .{ .name = "libglob", .module = glob.module("libglob") },
         },
     });

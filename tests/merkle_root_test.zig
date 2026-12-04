@@ -1,6 +1,6 @@
 const std = @import("std");
-const gta = @import("GTA_Validator");
-const merkle_root = gta.merkle_root;
+const veonida = @import("veonida");
+const merkle_root = veonida.merkle_root;
 
 test "empty root has a fixed domain separated representation" {
     const root = try merkle_root.calculate(std.testing.allocator, &.{});

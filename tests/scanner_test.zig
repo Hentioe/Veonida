@@ -1,7 +1,7 @@
 const std = @import("std");
-const gta = @import("GTA_Validator");
-const scanner = gta.scanner;
-const Manifest = gta.Manifest;
+const veonida = @import("veonida");
+const scanner = veonida.scanner;
+const Manifest = veonida.Manifest;
 
 test "parallel scan matches default scan" {
     const io = std.testing.io;

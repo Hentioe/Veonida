@@ -1,7 +1,7 @@
 const std = @import("std");
-const gta = @import("GTA_Validator");
-const Manifest = gta.Manifest;
-const merkle_root = gta.merkle_root;
+const veonida = @import("veonida");
+const Manifest = veonida.Manifest;
+const merkle_root = veonida.merkle_root;
 
 // 所有清单测试都通过公开 parse 或 validate API 验证行为，不依赖内部私有实现。
 test "parse accepts a valid manifest" {

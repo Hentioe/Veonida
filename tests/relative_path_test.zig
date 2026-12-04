@@ -1,6 +1,6 @@
 const std = @import("std");
-const gta = @import("GTA_Validator");
-const relative_path = gta.relative_path;
+const veonida = @import("veonida");
+const relative_path = veonida.relative_path;
 
 test "normalize converts Windows separators" {
     const allocator = std.testing.allocator;

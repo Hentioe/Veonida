@@ -1,12 +1,12 @@
 const std = @import("std");
-const gta = @import("GTA_Validator");
+const veonida = @import("veonida");
 
 // 锚定中文表格映射，防止界面和 CLI 改回直接输出原始枚举 tag。
 test "validator enum names are localized" {
-    try std.testing.expectEqualStrings("摘要不一致", gta.validator.ResultKind.file_hash_mismatch.zhName());
-    try std.testing.expectEqualStrings("已通过", gta.validator.ResultSeverity.passed.zhName());
-    try std.testing.expectEqualStrings("非致命", gta.validator.ResultSeverity.non_fatal.zhName());
-    try std.testing.expectEqualStrings("致命", gta.validator.ResultSeverity.fatal.zhName());
+    try std.testing.expectEqualStrings("摘要不一致", veonida.validator.ResultKind.file_hash_mismatch.zhName());
+    try std.testing.expectEqualStrings("已通过", veonida.validator.ResultSeverity.passed.zhName());
+    try std.testing.expectEqualStrings("非致命", veonida.validator.ResultSeverity.non_fatal.zhName());
+    try std.testing.expectEqualStrings("致命", veonida.validator.ResultSeverity.fatal.zhName());
 }
 
 // 固定夹具中同时包含普通文件、目录和三种符号链接；
@@ -15,22 +15,22 @@ test "validator accepts a matching fixture manifest" {
     const io = std.testing.io;
     const excludes = [_][]const u8{ "*.log", "saves/**" };
 
-    const files = [_]gta.Manifest.FileEntry{
+    const files = [_]veonida.Manifest.FileEntry{
         .{ .path = "Game.exe", .size = 32, .type = "file", .hash = "blake3-256:5b449bf54d6056bc72d6d619b5b5e9c4c17c907b143f5bc0bfa81278a9a30a33" },
         .{ .path = "README.txt", .size = 88, .type = "file", .hash = "blake3-256:946f2a4c3e619246f5cd69afd1bcd1cc418b3ef54083bc013a4d9ad412221094" },
         .{ .path = "bin/launcher.exe", .size = 53, .type = "file", .hash = "blake3-256:9f94c6f3c7a5033c112c1a7988c6310bba516cf8cd0e01899e0c248f5b5e8078" },
         .{ .path = "data/config.ini", .size = 60, .type = "file", .hash = "blake3-256:05b4f1917165dfc69b4fe5bd8addeaf72d011e535339951fafa1357d59a5b72f" },
         .{ .path = "data/textures/road.dds", .size = 68, .type = "file", .hash = "blake3-256:36842ab86fcb02be249a523d5513af89e98871147a3c342785d74ff51cc02d29" },
     };
-    const symlinks = [_]gta.Manifest.SymlinkEntry{
+    const symlinks = [_]veonida.Manifest.SymlinkEntry{
         .{ .path = "Game-link.exe", .target = "Game.exe" },
         .{ .path = "data-link", .target = "../data" },
         .{ .path = "external-link.txt", .target = "../external.txt" },
     };
     const dirs = [_][]const u8{ "bin", "data", "data/textures", "logs" };
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -41,7 +41,7 @@ test "validator accepts a matching fixture manifest" {
         .dirs = &dirs,
     };
 
-    var report = try gta.validator.validate(
+    var report = try veonida.validator.validate(
         std.testing.allocator,
         io,
         manifest,
@@ -67,12 +67,12 @@ test "validator accepts a matching fixture manifest" {
 // 缺失目录和新增条目只属于非致命差异，报告状态应为 NonFatal 且布尔接口仍然有效。
 test "validator reports non-fatal status for missing and added entries" {
     const io = std.testing.io;
-    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    const root_hash = try veonida.merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
     const dirs = [_][]const u8{"missing-directory"};
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -83,7 +83,7 @@ test "validator reports non-fatal status for missing and added entries" {
         .dirs = &dirs,
     };
 
-    var report = try gta.validator.validate(
+    var report = try veonida.validator.validate(
         std.testing.allocator,
         io,
         manifest,
@@ -98,11 +98,11 @@ test "validator reports non-fatal status for missing and added entries" {
 // 外部取消对象可以在验证线程启动前就被置位；验证器必须直接返回取消错误而不读取目录。
 test "validator honours pre-start cancellation" {
     const io = std.testing.io;
-    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    const root_hash = try veonida.merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -113,10 +113,10 @@ test "validator honours pre-start cancellation" {
         .dirs = &.{},
     };
 
-    var cancellation = gta.validator.Cancellation{};
+    var cancellation = veonida.validator.Cancellation{};
     cancellation.cancel();
 
-    try std.testing.expectError(error.OperationCancelled, gta.validator.validate(
+    try std.testing.expectError(error.OperationCancelled, veonida.validator.validate(
         std.testing.allocator,
         io,
         manifest,
@@ -131,7 +131,7 @@ test "validator reports file size mismatch" {
     const io = std.testing.io;
 
     const mismatched_hash = "blake3-256:5b449bf54d6056bc72d6d619b5b5e9c4c17c907b143f5bc0bfa81278a9a30a33";
-    var mismatched_files = [_]gta.Manifest.FileEntry{
+    var mismatched_files = [_]veonida.Manifest.FileEntry{
         .{
             .path = "Game.exe",
             .size = 1,
@@ -143,21 +143,21 @@ test "validator reports file size mismatch" {
     // 构造文件摘要对应的叶子数据，只为了让清单先通过格式和 Merkle 根校验。
     var leaf_hash: [32]u8 = undefined;
     _ = try std.fmt.hexToBytes(&leaf_hash, mismatched_hash[11..]);
-    var mismatched_leaves = [_]gta.merkle_root.Leaf{
+    var mismatched_leaves = [_]veonida.merkle_root.Leaf{
         .{
             .path = "Game.exe",
             .size = 1,
             .hash = leaf_hash,
         },
     };
-    const root_hash = try gta.merkle_root.calculate(
+    const root_hash = try veonida.merkle_root.calculate(
         std.testing.allocator,
         &mismatched_leaves,
     );
     defer std.testing.allocator.free(root_hash);
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -168,7 +168,7 @@ test "validator reports file size mismatch" {
         .dirs = &.{},
     };
 
-    var report = try gta.validator.validate(
+    var report = try veonida.validator.validate(
         std.testing.allocator,
         io,
         manifest,
@@ -195,7 +195,7 @@ test "validator reports fatal file hash mismatch" {
     const io = std.testing.io;
 
     const mismatched_hash = "blake3-256:0000000000000000000000000000000000000000000000000000000000000000";
-    var mismatched_files = [_]gta.Manifest.FileEntry{
+    var mismatched_files = [_]veonida.Manifest.FileEntry{
         .{
             .path = "Game.exe",
             .size = 32,
@@ -206,17 +206,17 @@ test "validator reports fatal file hash mismatch" {
 
     var leaf_hash: [32]u8 = undefined;
     _ = try std.fmt.hexToBytes(&leaf_hash, mismatched_hash[11..]);
-    var mismatched_leaves = [_]gta.merkle_root.Leaf{
+    var mismatched_leaves = [_]veonida.merkle_root.Leaf{
         .{ .path = "Game.exe", .size = 32, .hash = leaf_hash },
     };
-    const root_hash = try gta.merkle_root.calculate(
+    const root_hash = try veonida.merkle_root.calculate(
         std.testing.allocator,
         &mismatched_leaves,
     );
     defer std.testing.allocator.free(root_hash);
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -227,7 +227,7 @@ test "validator reports fatal file hash mismatch" {
         .dirs = &.{},
     };
 
-    var report = try gta.validator.validate(
+    var report = try veonida.validator.validate(
         std.testing.allocator,
         io,
         manifest,
@@ -251,11 +251,11 @@ test "validator reports fatal file hash mismatch" {
 
 // 报告同时包含致命和非致命 issue 时，表格展示必须先列出致命差异。
 test "report sorts fatal issues before non-fatal issues" {
-    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    const root_hash = try veonida.merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -265,7 +265,7 @@ test "report sorts fatal issues before non-fatal issues" {
         .dirs = &.{},
     };
 
-    var report = try gta.validator.validate(
+    var report = try veonida.validator.validate(
         std.testing.allocator,
         std.testing.io,
         manifest,
@@ -287,11 +287,11 @@ test "report sorts fatal issues before non-fatal issues" {
 
 test "validator reports monotonic file count progress" {
     const io = std.testing.io;
-    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    const root_hash = try veonida.merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -302,7 +302,7 @@ test "validator reports monotonic file count progress" {
     };
 
     var progress = ProgressRecorder{};
-    var report = try gta.validator.validate(
+    var report = try veonida.validator.validate(
         std.testing.allocator,
         io,
         manifest,
@@ -323,7 +323,7 @@ test "validator reports monotonic file count progress" {
 
 const ProgressRecorder = struct {
     count: usize = 0,
-    last: gta.validator.ProgressInfo = .{
+    last: veonida.validator.ProgressInfo = .{
         .consistent_files = 0,
         .modified_files = 0,
         .missing_files = 0,
@@ -331,7 +331,7 @@ const ProgressRecorder = struct {
     },
     monotonic: bool = true,
 
-    fn callback(ctx: *anyopaque, info: gta.validator.ProgressInfo) void {
+    fn callback(ctx: *anyopaque, info: veonida.validator.ProgressInfo) void {
         const self: *ProgressRecorder = @ptrCast(@alignCast(ctx));
         const before = self.last.consistent_files + self.last.modified_files + self.last.missing_files;
         const after = info.consistent_files + info.modified_files + info.missing_files;
@@ -343,11 +343,11 @@ const ProgressRecorder = struct {
 
 // worker 参数为零时必须在清单校验和目录遍历前失败，不能由任务数量推导出线程数。
 test "validator rejects zero workers" {
-    const root_hash = try gta.merkle_root.calculate(std.testing.allocator, &.{});
+    const root_hash = try veonida.merkle_root.calculate(std.testing.allocator, &.{});
     defer std.testing.allocator.free(root_hash);
 
-    const manifest = gta.Manifest{
-        .format = gta.Manifest.format_version,
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
         .name = "GTA",
         .version = "1.0.0",
         .platform = "windows-x64",
@@ -359,7 +359,7 @@ test "validator rejects zero workers" {
 
     try std.testing.expectError(
         error.InvalidWorkers,
-        gta.validator.validate(
+        veonida.validator.validate(
             std.testing.allocator,
             std.testing.io,
             manifest,
