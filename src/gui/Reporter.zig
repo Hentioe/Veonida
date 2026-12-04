@@ -3,6 +3,7 @@ const nanoui = @import("nanoui");
 const ui = nanoui.ui;
 const validator = @import("../validator.zig");
 const shared = @import("shared.zig");
+const resources = @import("gui_resources");
 const Self = @This();
 
 /// 表格固定列宽和每行间距；路径列是唯一随窗口变化的轨道。
@@ -30,6 +31,7 @@ pub fn open(self: *Self) !void {
         .content = .{ .view = .init(self, Self.view) },
         .width = 760,
         .height = 480,
+        .icon = resources.app_icon,
         .resizable = true,
     });
 }

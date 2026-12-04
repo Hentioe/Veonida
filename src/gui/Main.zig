@@ -15,6 +15,8 @@ const LabeledSection = @import("LabeledSection.zig");
 const WorkStatus = @import("WorkStatus.zig");
 const shared = @import("shared.zig");
 const theme = @import("theme.zig");
+// 图标字节由专用资源模块提供，资源模块只存在于 GUI 可执行文件的导入图中。
+const resources = @import("gui_resources");
 const Progress = @import("main/Progress.zig");
 const progress_grid = @import("main/progress_grid.zig");
 const Self = @This();
@@ -81,6 +83,7 @@ pub fn open(s: *Self, app: *nanoui.App) !void {
         .width = shared.WINDOW_WIDTH,
         .height = shared.WINDOW_HEIGHT,
         .theme = theme.get(),
+        .icon = resources.app_icon,
         .on_close = .{ .ctx = s, .func = onClose },
         .resizable = false,
     });

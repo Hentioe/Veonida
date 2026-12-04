@@ -18,21 +18,17 @@ pub fn build(b: *std.Build) void {
     mod.addImport("clap", clap.module("clap"));
     mod.addImport("libglob", glob.module("libglob"));
     mod.addImport("prettytable", prettytable.module("prettytable"));
-    mod.addImport("nanoui", nanoui.module("nanoui"));
 
-    // 构建选项让同一份 main.zig 能在编译期只保留 CLI 或 GUI 入口。
-    // 这样 GUI 不会继承 CLI 参数解析，Windows GUI 也不会获得控制台子系统。
-    const cli_options = b.addOptions();
-    cli_options.addOption(bool, "gui", false);
+    // CLI 和 GUI 使用各自独立的入口模块，避免共享入口把 GUI 导入图带入 CLI。
     const cli_exe = b.addExecutable(.{
         .name = "veonida-cli",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
+            // CLI 入口使用专用文件名，不能再继续伪装成项目唯一的 main.zig。
+            .root_source_file = b.path("src/cli_main.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "veonida", .module = mod },
-                .{ .name = "build_options", .module = cli_options.createModule() },
             },
         }),
     });
@@ -40,17 +36,36 @@ pub fn build(b: *std.Build) void {
     cli_exe.root_module.addImport("logger", logger.module("logger"));
     b.installArtifact(cli_exe);
 
-    const gui_options = b.addOptions();
-    gui_options.addOption(bool, "gui", true);
+    // app.ico 和资源入口只属于 GUI 模块图，CLI 的 veonida 模块不会引用它们。
+    const gui_resources = b.createModule(.{
+        .root_source_file = b.path("src/gui/resources.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    gui_resources.addAnonymousImport("app_ico", .{
+        .root_source_file = b.path("res/app.ico"),
+    });
+
+    const gui_mod = b.createModule(.{
+        .root_source_file = b.path("src/gui.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "nanoui", .module = nanoui.module("nanoui") },
+            .{ .name = "gui_resources", .module = gui_resources },
+            .{ .name = "libglob", .module = glob.module("libglob") },
+            .{ .name = "prettytable", .module = prettytable.module("prettytable") },
+        },
+    });
+
     const gui_exe = b.addExecutable(.{
         .name = "veonida-gui",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
+            .root_source_file = b.path("src/gui_main.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "veonida", .module = mod },
-                .{ .name = "build_options", .module = gui_options.createModule() },
+                .{ .name = "gui", .module = gui_mod },
             },
         }),
     });
@@ -87,12 +102,10 @@ fn addRunSteps(
     const run_cli = b.step("run-cli", "Run the CLI app");
     const run_cli_cmd = b.addRunArtifact(cli_exe);
     run_cli.dependOn(&run_cli_cmd.step);
-    run_cli_cmd.step.dependOn(b.getInstallStep());
     run_cli_cmd.addPassthruArgs();
 
     const run_gui = b.step("run", "Run the GUI app");
     const run_gui_cmd = b.addRunArtifact(gui_exe);
     run_gui.dependOn(&run_gui_cmd.step);
-    run_gui_cmd.step.dependOn(b.getInstallStep());
     run_gui_cmd.addPassthruArgs();
 }
