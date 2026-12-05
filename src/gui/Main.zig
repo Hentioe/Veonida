@@ -89,10 +89,11 @@ pub fn open(s: *Self, app: *nanoui.App) !void {
     });
 }
 
-pub fn init(app: *nanoui.App, io: Io, gpa: Allocator) Self {
+pub fn init(app: *nanoui.App, io: Io, gpa: Allocator) !Self {
+    const default_path = try allocDefaultRootPath(gpa);
+    defer gpa.free(default_path);
     var root_path: ui.TextBuffer = .{};
-    // 使用现有夹具路径作为首次显示值，用户未选择新目录时保持原行为。
-    root_path.set(DEFAULT_ROOT_PATH);
+    root_path.set(default_path);
     // 检查默认路径是否可访问
     var root_path_accessible: bool = false;
     if (root_path.buf.items.len != 0) (if (Io.Dir.cwd().openFile(io, root_path.text(), .{ .mode = .read_only })) |file| {
@@ -520,8 +521,16 @@ fn applyProgressUpdate(ctx: ?*anyopaque) callconv(.c) void {
     update.ui_context.requestFrameFromAnyThread();
 }
 
-pub const DEFAULT_ROOT_PATH = if (builtin.mode == .debug) "tests/fixtures/game" else "";
-pub const SELECT_PRESETS: []const []const u8 = blk: {
+fn allocDefaultRootPath(gpa: Allocator) ![]const u8 {
+    if (builtin.mode == .debug) {
+        const paths = [_][]const u8{ "tests", "fixtures", "game" };
+        return try std.fmt.allocPrint(gpa, "{f}", .{std.fs.path.fmtJoin(&paths)});
+    } else {
+        return try gpa.dupe(u8, "");
+    }
+}
+
+const SELECT_PRESETS: []const []const u8 = blk: {
     const all = [_][]const u8{
         embeded.NAME_TEST_LINUX_0_0_1_DEV, // 仅 debug 存在
         embeded.NAME_GTA6_XBOX_V1_0_2_1_CYBERLEEK,

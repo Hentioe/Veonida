@@ -7,7 +7,7 @@ pub fn run(app_init: std.process.Init) !void {
     const app = try nanoui.App.create(app_init, .{ .name = "Veonida" });
     defer app.destroy();
 
-    var main: Main = .init(app, app_init.io, app_init.gpa);
+    var main: Main = try .init(app, app_init.io, app_init.gpa);
     try main.open(app);
 
     try app.run();
