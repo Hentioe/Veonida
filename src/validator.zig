@@ -34,7 +34,7 @@ pub const Error = Allocator.Error || Manifest.ValidationError || parallel.Error 
 
 /// 验证并行参数由调用方显式提供，不根据清名单条目数量推算线程数。
 /// 进度快照只携带真实计数；外部需要进度百分比时自行用已验证数除以总文件数。
-/// 进度快照统一携带一致、修改、缺失和总文件数；外部可自行换算百分比。
+/// 进度快照统一携带一致、修改、缺失、其它和总文件数；外部可自行换算百分比。
 pub const ProgressInfo = struct {
     /// 摘要和尺寸均与清单一致的文件数。
     consistent_files: usize,
@@ -42,6 +42,8 @@ pub const ProgressInfo = struct {
     modified_files: usize,
     /// 清单要求但本地不存在的文件数。
     missing_files: usize,
+    /// 未归入一致、已修改或缺失分类的文件数。
+    other_files: usize,
     /// 本次清单中普通文件的总数。
     total_files: usize,
 };
@@ -61,13 +63,17 @@ const ParallelProgressContext = struct {
     consistent_files: usize,
     modified_files: usize,
     missing_files: usize,
+    other_files: usize,
     total_files: usize,
 
     fn callback(ctx: *anyopaque, completion: parallel.Completion) void {
         const progress: *ParallelProgressContext = @ptrCast(@alignCast(ctx));
         if (completion.hash_mismatch) {
             progress.modified_files += 1;
-        } else if (completion.err == null) {
+        } else if (completion.err) |err| {
+            // 读取错误无法归入已修改或缺失，因此计入其它；取消操作不计为完成条目。
+            if (err != error.OperationCancelled) progress.other_files += 1;
+        } else {
             progress.consistent_files += 1;
         }
         if (progress.external) |external| {
@@ -75,6 +81,7 @@ const ParallelProgressContext = struct {
                 .consistent_files = progress.consistent_files,
                 .modified_files = progress.modified_files,
                 .missing_files = progress.missing_files,
+                .other_files = progress.other_files,
                 .total_files = progress.total_files,
             });
         }
@@ -149,8 +156,44 @@ pub fn validate(
     // 最后反向检查本地新增条目，和清单条目缺失形成完整报告。
     try Observation.compareAddedEntries(allocator, manifest, &observation, &report);
 
+    // 并行回调只覆盖普通文件；全部分支汇总后再发布一次完整快照，不能让链接或目录差异被漏掉。
+    reportFinalProgress(options, &report, manifest.files.len);
+
     observation.deinit(allocator);
     return report;
+}
+
+/// 根据完整报告重新分类普通文件和其它条目，确保链接、目录及新增项不会只出现在报告中而不计入其它。
+fn reportFinalProgress(options: ValidateOptions, report: *const Report, total_files: usize) void {
+    var consistent_files: usize = 0;
+    var modified_files: usize = 0;
+    var missing_files: usize = 0;
+    var other_files: usize = 0;
+
+    for (report.results.items) |result| {
+        switch (result.kind) {
+            .file_matched => consistent_files += 1,
+            .file_size_mismatch,
+            .file_hash_mismatch,
+            .file_type_changed,
+            .symlink_type_changed,
+            .link_target_changed,
+            => modified_files += 1,
+            .file_missing => missing_files += 1,
+            .dir_matched,
+            .symlink_matched,
+            => {},
+            .dir_missing,
+            .file_added,
+            .dir_added,
+            .symlink_missing,
+            .symlink_added,
+            .read_error,
+            => other_files += 1,
+        }
+    }
+
+    reportFileProgress(options, consistent_files, modified_files, missing_files, other_files, total_files);
 }
 
 /// 遍历游戏目录并建立排除规则后的文件、目录、符号链接观察快照。
@@ -233,6 +276,7 @@ fn compareExpectedFiles(
     var consistent_files: usize = 0;
     var modified_files: usize = 0;
     var missing_files: usize = 0;
+    var other_files: usize = 0;
 
     for (expected_files) |expected| {
         if (findObservedFile(observation.files.items, expected.path)) |actual| {
@@ -240,7 +284,7 @@ fn compareExpectedFiles(
             if (actual.size != expected.size) {
                 try report.appendResult(allocator, .file_size_mismatch, expected.path, null, null);
                 modified_files += 1;
-                reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
+                reportFileProgress(options, consistent_files, modified_files, missing_files, other_files, expected_files.len);
                 continue;
             }
             const expected_hash = decodeHash(expected.hash) catch return error.InvalidDigest;
@@ -255,11 +299,11 @@ fn compareExpectedFiles(
         {
             try report.appendResult(allocator, .file_type_changed, expected.path, null, null);
             modified_files += 1;
-            reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
+            reportFileProgress(options, consistent_files, modified_files, missing_files, other_files, expected_files.len);
         } else {
             try report.appendResult(allocator, .file_missing, expected.path, null, null);
             missing_files += 1;
-            reportFileProgress(options, consistent_files, modified_files, missing_files, expected_files.len);
+            reportFileProgress(options, consistent_files, modified_files, missing_files, other_files, expected_files.len);
         }
     }
 
@@ -280,6 +324,7 @@ fn compareExpectedFiles(
         .consistent_files = consistent_files,
         .modified_files = modified_files,
         .missing_files = missing_files,
+        .other_files = other_files,
         .total_files = expected_files.len,
     };
 
@@ -298,6 +343,7 @@ fn compareExpectedFiles(
     consistent_files = parallel_progress.consistent_files;
     modified_files = parallel_progress.modified_files;
     missing_files = parallel_progress.missing_files;
+    other_files = parallel_progress.other_files;
 
     var fatal = false;
     for (slots, 0..) |slot, index| {
@@ -384,6 +430,7 @@ fn reportFileProgress(
     consistent_files: usize,
     modified_files: usize,
     missing_files: usize,
+    other_files: usize,
     total_files: usize,
 ) void {
     if (options.progress) |progress| {
@@ -391,6 +438,7 @@ fn reportFileProgress(
             .consistent_files = consistent_files,
             .modified_files = modified_files,
             .missing_files = missing_files,
+            .other_files = other_files,
             .total_files = total_files,
         });
     }

@@ -14,7 +14,7 @@ pub fn draw(c: *ui.Context, info: validator.ProgressInfo, elapsed_milliseconds: 
     drawFooter(c, info, elapsed_milliseconds);
 }
 
-/// 中间统计行固定展示一致、已修改和缺失三个相同结构的格子。
+/// 中间统计行固定展示一致、已修改、缺失和其它四个相同结构的格子。
 /// 清单总数只在底部的已验证进度文本中作为分母使用，不再占用并列格子。
 fn drawMetrics(c: *ui.Context, info: validator.ProgressInfo) void {
     const row = ui.div(c).row().wFull().justifyBetween().gap(4);
@@ -23,6 +23,7 @@ fn drawMetrics(c: *ui.Context, info: validator.ProgressInfo) void {
     drawMetric(c, "一致", info.consistent_files, .{ .r = 0.0, .g = 0.35, .b = 0.0, .a = 1.0 });
     drawMetric(c, "已修改", info.modified_files, .{ .r = 0.75, .g = 0.12, .b = 0.12, .a = 1.0 });
     drawMetric(c, "缺失", info.missing_files, .{ .r = 0.75, .g = 0.42, .b = 0.05, .a = 1.0 });
+    drawMetric(c, "其它", info.other_files, .{ .r = 0.35, .g = 0.35, .b = 0.35, .a = 1.0 });
 }
 
 /// 每个统计格都有相同宽度；标题统一使用 label 色，数值为零时使用深灰，正数时使用指标对应的深色。
@@ -35,13 +36,13 @@ fn drawMetric(c: *ui.Context, title: []const u8, value: usize, positive_color: u
     ui.text(c, title, .{ .size = 12, .weight = .semibold, .color = shared.COLOR_TEXT_LABEL });
 }
 
-/// 底部只使用一行文本，同时展示已验证进度和耗时；三项计数之和表示已经完成处理的普通文件数。
+/// 底部只使用一行文本，同时展示已验证进度和耗时；四项计数之和表示已经完成处理的普通文件数。
 fn drawFooter(c: *ui.Context, info: validator.ProgressInfo, elapsed_milliseconds: i64) void {
     var elapsed_buffer: [64]u8 = undefined;
     const elapsed_text = elapsedText(&elapsed_buffer, elapsed_milliseconds);
 
     var footer_buffer: [128]u8 = undefined;
-    const verified = info.consistent_files + info.modified_files + info.missing_files;
+    const verified = info.consistent_files + info.modified_files + info.missing_files + info.other_files;
     const footer_text = std.fmt.bufPrint(
         &footer_buffer,
         "已验证 {d}/{d} 个文件，{s}",

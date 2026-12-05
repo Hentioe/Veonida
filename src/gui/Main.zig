@@ -448,6 +448,7 @@ fn validateWork(s: *Self, c: *ui.Context) void {
         .consistent_files = 0,
         .modified_files = 0,
         .missing_files = 0,
+        .other_files = 0,
         .total_files = 0,
     } }; // 回调只提交快照，普通状态更新留给主线程。
     var report = validator.validate(

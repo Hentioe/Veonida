@@ -316,8 +316,53 @@ test "validator reports monotonic file count progress" {
     );
     defer report.deinit(std.testing.allocator);
 
-    try std.testing.expect(progress.count == 0);
+    try std.testing.expect(progress.count == 1);
     try std.testing.expect(progress.last.total_files == 0);
+    try std.testing.expect(progress.monotonic);
+}
+
+// 符号链接缺失属于其它差异；完整报告收口时必须发布非零的其它计数。
+test "validator reports missing symlink as other progress" {
+    const io = std.testing.io;
+    const root_hash = try veonida.merkle_root.calculate(std.testing.allocator, &.{});
+    defer std.testing.allocator.free(root_hash);
+
+    const symlinks = [_]veonida.Manifest.SymlinkEntry{
+        .{ .path = "missing-link", .target = "missing-target" },
+    };
+    const manifest = veonida.Manifest{
+        .format = veonida.Manifest.format_version,
+        .name = "GTA",
+        .version = "1.0.0",
+        .platform = "windows-x64",
+        .root_hash = root_hash,
+        .excludes = &.{},
+        .files = &.{},
+        .dirs = &.{},
+        .symlinks = &symlinks,
+    };
+
+    var progress = ProgressRecorder{};
+    var report = try veonida.validator.validate(
+        std.testing.allocator,
+        io,
+        manifest,
+        "tests/fixtures/game",
+        .{
+            .progress = .{
+                .callback = ProgressRecorder.callback,
+                .context = @ptrCast(&progress),
+            },
+        },
+    );
+    defer report.deinit(std.testing.allocator);
+
+    var saw_missing_symlink = false;
+    for (report.results.items) |result| {
+        if (result.kind == .symlink_missing) saw_missing_symlink = true;
+    }
+    try std.testing.expect(saw_missing_symlink);
+    try std.testing.expect(progress.last.other_files > 0);
     try std.testing.expect(progress.monotonic);
 }
 
@@ -327,14 +372,15 @@ const ProgressRecorder = struct {
         .consistent_files = 0,
         .modified_files = 0,
         .missing_files = 0,
+        .other_files = 0,
         .total_files = 0,
     },
     monotonic: bool = true,
 
     fn callback(ctx: *anyopaque, info: veonida.validator.ProgressInfo) void {
         const self: *ProgressRecorder = @ptrCast(@alignCast(ctx));
-        const before = self.last.consistent_files + self.last.modified_files + self.last.missing_files;
-        const after = info.consistent_files + info.modified_files + info.missing_files;
+        const before = self.last.consistent_files + self.last.modified_files + self.last.missing_files + self.last.other_files;
+        const after = info.consistent_files + info.modified_files + info.missing_files + info.other_files;
         if (self.count > 0 and after < before) self.monotonic = false;
         self.last = info;
         self.count += 1;
