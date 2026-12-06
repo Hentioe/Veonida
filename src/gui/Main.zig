@@ -15,7 +15,7 @@ const LabeledSection = @import("LabeledSection.zig");
 const WorkStatus = @import("WorkStatus.zig");
 const shared = @import("shared.zig");
 const theme = @import("theme.zig");
-// 图标字节由专用资源模块提供，资源模块只存在于 GUI 可执行文件的导入图中。
+const audio = @import("audio.zig");
 const resources = @import("gui_resources");
 const Progress = @import("main/Progress.zig");
 const progress_grid = @import("main/progress_grid.zig");
@@ -413,6 +413,17 @@ fn openRootDialog(s: *Self, options: nanoui.dialog.OpenOptions) !?[][]u8 {
 fn validateWork(s: *Self, c: *ui.Context) void {
     defer c.requestFrameFromAnyThread();
     defer s.finishValidation();
+    defer {
+        // 根据状态播放特定音频
+        var is_invalid = false;
+        switch (s.state) {
+            .err => is_invalid = true,
+            .report => |r| is_invalid = r == .invalid,
+            else => {},
+        }
+        const is: audio.InternalSound = if (is_invalid) .invalid else .alert;
+        audio.play(is) catch |err| std.log.err("Failed to play sound: {t}", .{err});
+    }
     std.log.info("Starting validation...", .{});
     var preset_name: []const u8 = undefined;
     if (s.preset_choice) |i| {

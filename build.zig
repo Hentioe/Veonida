@@ -9,6 +9,7 @@ pub fn build(b: *std.Build) void {
     const glob = b.dependency("libglob", .{});
     const prettytable = b.dependency("prettytable", .{});
     const nanoui = b.dependency("nanoui", .{});
+    const zaudio = b.dependency("zaudio", .{ .target = target, .ogg = true });
 
     const mod = b.addModule("veonida", .{
         .root_source_file = b.path("src/root.zig"),
@@ -45,6 +46,12 @@ pub fn build(b: *std.Build) void {
     gui_resources.addAnonymousImport("app_ico", .{
         .root_source_file = b.path("res/app.ico"),
     });
+    gui_resources.addAnonymousImport("alert_ogg", .{
+        .root_source_file = b.path("res/alert.ogg"),
+    });
+    gui_resources.addAnonymousImport("invalid_ogg", .{
+        .root_source_file = b.path("res/invalid.ogg"),
+    });
 
     const gui_mod = b.createModule(.{
         .root_source_file = b.path("src/gui.zig"),
@@ -58,6 +65,9 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    gui_mod.addImport("zaudio", zaudio.module("root"));
+    gui_mod.linkLibrary(zaudio.artifact("miniaudio"));
+
     const gui_exe = b.addExecutable(.{
         .name = "veonida-gui",
         .root_module = b.createModule(.{
@@ -66,9 +76,11 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "gui", .module = gui_mod },
+                .{ .name = "gui_resources", .module = gui_resources },
             },
         }),
     });
+
     gui_exe.root_module.addImport("logger", logger.module("logger"));
     gui_exe.root_module.addWin32ResourceFile(.{ .file = b.path("res/app.rc") });
     gui_exe.subsystem = .windows;

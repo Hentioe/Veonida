@@ -21,6 +21,7 @@
             .hash = "prettytable-0.6.0-eV_JBGm9AQBN5urJC3_40fK3eD0MdxP7L3cDscewoLBt",
         },
         .nanoui = .{ .path = "../nanoui" },
+        .zaudio = .{ .path = "../zaudio" },
     },
     .paths = .{
         "build.zig",
