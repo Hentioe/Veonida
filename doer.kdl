@@ -1,7 +1,7 @@
 tasks {
     format "zig fmt build.zig build.zig.zon src/"
     build:windows "zig build -Dtarget=x86_64-windows"
-    build:windows:release "zig build --release=small -Dtarget=x86_64-windows"
+    release:windows "zig build --release=small -Dtarget=x86_64-windows"
     install "zig build --release=fast install --prefix ~/.local"
     clean "rm -r .zig-cache/ zig-out/ zig-pkg/"
     run:wine {
