@@ -86,8 +86,14 @@ pub fn scan(allocator: Allocator, io: Io, root_path: []const u8, excludes: []con
     var walker = try root.walk(allocator);
     defer walker.deinit();
 
-    while (walker.next(io) catch return error.UnableToTraverse) |entry| {
-        const relative = relative_path.normalizeRelative(allocator, entry.path) catch {
+    while (walker.next(io) catch |err| {
+        // walker 的上游错误会被原始逻辑合并为 UnableToTraverse；日志保留上游错误类型，便于区分权限、I/O 和迭代器状态。
+        std.log.err("Unable to traverse scan root {s}: {t}", .{ root_path, err });
+        return error.UnableToTraverse;
+    }) |entry| {
+        const relative = relative_path.normalizeRelative(allocator, entry.path) catch |err| {
+            // 相对路径规范化失败不是任意条目都无效；记录原始条目路径和具体原因，以定位非法分隔符或不安全片段。
+            std.log.err("Invalid scan entry path: {s}, reason: {t}, kind: {t}", .{ entry.path, err, entry.kind });
             return error.InvalidScanEntry;
         };
         if (try scanner_glob.isExcluded(relative, excludes)) {
@@ -100,6 +106,8 @@ pub fn scan(allocator: Allocator, io: Io, root_path: []const u8, excludes: []con
             .file => try appendTask(allocator, root, relative, &tasks, &result),
             .sym_link => try appendSymlink(allocator, io, entry.dir, entry.basename, relative, &result, &tasks),
             else => {
+                // 特殊文件类型不得依赖扫描器自行猜测是否可忽略；否则清单可能只因实现策略而漏项，直接视为致命无效条目。
+                std.log.err("Unsupported scan entry: path={s}, kind={t}; add an exclude pattern if it is intentionally outside the manifest", .{ relative, entry.kind });
                 allocator.free(relative);
                 return error.InvalidScanEntry;
             },
@@ -115,9 +123,11 @@ pub fn scan(allocator: Allocator, io: Io, root_path: []const u8, excludes: []con
         try parallel.run(allocator, io, tasks.items, slots, worker_count, null, null);
 
         // 所有槽位先检查错误，再开始合并，避免部分成功条目混入失败扫描结果。
-        for (slots) |slot| {
+        for (slots, 0..) |slot, index| {
             if (slot.err) |err| {
                 if (err == error.OperationCancelled) continue;
+                // 槽位下标与任务下标一一对应；失败时输出路径和原始并行错误，避免所有 I/O 问题最终只显示笼统错误。
+                std.log.err("Invalid scan task: path={s}, error={t}", .{ tasks.items[index].relative, err });
                 freeSlots(allocator, slots);
                 switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,

@@ -241,17 +241,27 @@ fn hashFile(
     task: Task,
 ) Error!Slot {
     const io = context.io;
-    const before = task.root_dir.statFile(io, task.relative, .{ .follow_symlinks = false }) catch {
+    const before = task.root_dir.statFile(io, task.relative, .{ .follow_symlinks = false }) catch |err| {
+        // 任务开始读取前的统计失败与扫描遍历阶段不同；保留上游 I/O 错误以判断权限、竞态或路径失效。
+        std.log.err("Unable to stat scan task: path={s}, error={t}", .{ task.relative, err });
         return error.UnableToStat;
     };
     // 并行任务只处理普通文件；目录、链接或特殊类型不得进入文件读取逻辑。
-    if (before.kind != .file) return error.InvalidScanEntry;
+    if (before.kind != .file) {
+        // 类型可能因条目在遍历后被替换而变化，日志同时记录期望和实际类型，便于验证并发改动假设。
+        std.log.err("Invalid scan task entry: path={s}, expected=file, actual={t}", .{ task.relative, before.kind });
+        return error.InvalidScanEntry;
+    }
 
     // 禁止跟随符号链接，确保任务在读取前后仍操作原始普通文件条目。
     var file = task.root_dir.openFile(io, task.relative, .{
         .mode = .read_only,
         .follow_symlinks = false,
-    }) catch return error.UnableToRead;
+    }) catch |err| {
+        // 打开失败可能来自权限、文件替换或平台句柄限制；记录具体上游错误及规范化后的任务路径。
+        std.log.err("Unable to read scan task: path={s}, error={t}", .{ task.relative, err });
+        return error.UnableToRead;
+    };
     defer file.close(io);
 
     std.log.info("Scanning: {s}", .{task.relative});
