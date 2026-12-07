@@ -5,6 +5,7 @@ const merkle_tests = @import("merkle_root_test.zig");
 const relative_tests = @import("relative_path_test.zig");
 const scanner_tests = @import("scanner_test.zig");
 const validator_tests = @import("validator_test.zig");
+const update_checker_tests = @import("update_checker_test.zig");
 
 comptime {
     _ = manifest_tests;
@@ -12,4 +13,5 @@ comptime {
     _ = relative_tests;
     _ = scanner_tests;
     _ = validator_tests;
+    _ = update_checker_tests;
 }

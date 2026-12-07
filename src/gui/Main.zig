@@ -19,7 +19,20 @@ const audio = @import("audio.zig");
 const resources = @import("gui_resources");
 const Progress = @import("main/Progress.zig");
 const progress_grid = @import("main/progress_grid.zig");
+const update_checker = @import("../update_checker.zig");
+const build_options = @import("build_options");
 const Self = @This();
+
+const UpdateCallback = struct {
+    s: *Self,
+    status: update_checker.AsyncStatus,
+};
+
+/// 保存后台检查结果，主线程只读取是否有更新以及对应发布页地址。
+const UpdateStatus = struct {
+    has_update: bool = false,
+    url: []const u8 = "",
+};
 
 const State = union(enum) {
     none,
@@ -70,6 +83,8 @@ root_path_accessible: bool,
 validation_started_at: ?Io.Timestamp = null,
 elapsed_milliseconds: ?i64 = null,
 report: validator.ReportType = .{ .results = .empty },
+/// 后台更新检查的结构化结果，由主线程用于展示更新链接。
+update_status: UpdateStatus = .{},
 reporter: Reporter = undefined,
 workers_slider_value: f32 = 6.0, // 初始值为 6 个线程
 workers_count: usize = 6, // 实际线程数，取自 workers_slider_value 的整数部分
@@ -87,6 +102,15 @@ pub fn open(s: *Self, app: *nanoui.App) !void {
         .on_close = .{ .ctx = s, .func = onClose },
         .resizable = false,
     });
+
+    // 检查放在窗口打开之后：网络等待不得占用 nanoui 主线程或阻断窗口首次绘制。
+    update_checker.checkForUpdateAsync(
+        s.gpa,
+        s.io,
+        build_options.version,
+        s,
+        onUpdateChecked,
+    ) catch |err| std.log.warn("Failed to start update check: {t}", .{err});
 }
 
 pub fn init(app: *nanoui.App, io: Io, gpa: Allocator) !Self {
@@ -112,10 +136,58 @@ pub fn init(app: *nanoui.App, io: Io, gpa: Allocator) !Self {
     };
 }
 
+fn onUpdateChecked(ctx: *anyopaque, status: *const update_checker.AsyncStatus) callconv(.c) void {
+    const s: *Self = @ptrCast(@alignCast(ctx));
+    const callback = s.gpa.create(UpdateCallback) catch {
+        discardAsyncStatus(s.gpa, status.*);
+        return;
+    };
+    callback.* = .{ .s = s, .status = status.* };
+
+    // 工作线程不能直接修改界面状态；失败时立即释放结果，避免更新提示对象泄漏。
+    if (!nanoui.App.onMain(callback, applyUpdateResult)) {
+        discardAsyncStatus(s.gpa, status.*);
+        s.gpa.destroy(callback);
+    }
+}
+
+fn applyUpdateResult(ctx: ?*anyopaque) callconv(.c) void {
+    const callback: *UpdateCallback = @ptrCast(@alignCast(ctx.?));
+    defer callback.s.gpa.destroy(callback);
+
+    switch (callback.status) {
+        .ok => |*result| {
+            if (!result.has_update) {
+                result.deinit(callback.s.gpa);
+                return;
+            }
+
+            callback.s.update_status = .{
+                .has_update = true,
+                .url = "https://github.com/Hentioe/Veonida/releases/latest",
+            };
+            result.deinit(callback.s.gpa);
+            callback.s.window.redraw();
+        },
+        .err => |err| std.log.warn("Failed to check for update: {t}", .{err}),
+    }
+}
+
+fn discardAsyncStatus(gpa: std.mem.Allocator, status: update_checker.AsyncStatus) void {
+    switch (status) {
+        .ok => |result| {
+            var mutable = result;
+            mutable.deinit(gpa);
+        },
+        .err => {},
+    }
+}
+
 fn onClose(ctx: *anyopaque, _: *nanoui.Window) void {
     const s: *Self = @ptrCast(@alignCast(ctx));
     s.cancellation.cancel(); // 关闭时停止验证线程
 
+    s.update_status = .{};
     s.report.deinit(s.gpa);
     s.report = .{ .results = .empty };
 }
@@ -140,6 +212,9 @@ fn navList(s: *Self, c: *ui.Context) void {
     s.navLink(c, "doc.richtext", "介绍", "https://blog.hentioe.dev/posts/verify-gta-6-game-security-using-veonida.html");
     s.navLink(c, "square.and.arrow.up", "提交版本", "https://github.com/Hentioe/Veonida/issues/1");
     s.navLink(c, "arrow.triangle.branch", "开源", "https://github.com/Hentioe/Veonida");
+    if (s.update_status.has_update) if (kit.button(c, "发现新版本", .{ .variant = .link, .size = .sm }).clicked) {
+        _ = nanoui.shell.openUrl(s.update_status.url);
+    };
 }
 
 fn navLink(_: *Self, c: *ui.Context, icon: []const u8, label: []const u8, url: []const u8) void {

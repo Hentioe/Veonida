@@ -1,6 +1,6 @@
 .{
     .name = .veonida,
-    .version = "0.0.0",
+    .version = "0.0.1",
     .fingerprint = 0xf654cbe823349115, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

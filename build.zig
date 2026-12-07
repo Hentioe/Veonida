@@ -73,6 +73,7 @@ pub fn build(b: *std.Build) void {
     });
 
     gui_mod.addImport("zaudio", zaudio.module("root"));
+    gui_mod.addOptions("build_options", options);
     gui_mod.linkLibrary(zaudio.artifact("miniaudio"));
 
     const gui_exe = b.addExecutable(.{
