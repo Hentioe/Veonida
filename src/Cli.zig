@@ -5,6 +5,7 @@ const clap = @import("clap");
 const scan = @import("cli/scan.zig");
 const validate = @import("cli/validate.zig");
 const blake3 = @import("cli/blake3.zig");
+const version = @import("root.zig").version;
 
 const Self = @This();
 
@@ -44,7 +45,7 @@ const blake3_params = clap.parseParamsComptime(
 
 const main_params = clap.parseParamsComptime(
     \\-h, --help                Display this help and exit.
-    \\<command>
+    \\<command>                 Subcommand to execute (scan, validate, blake3).
     \\
 );
 
@@ -198,7 +199,12 @@ pub fn isBlake3Help(self: *const Self) bool {
 }
 
 pub fn help(self: *const Self) !void {
-    try clap.helpToFile(self.io, .stderr(), clap.Help, &main_params, .{});
+    var buf: [1024]u8 = undefined;
+    var writer = std.Io.File.stderr().writer(self.io, &buf);
+    const w = &writer.interface;
+    try w.print("veonida-cli {s}\nUsage: veonida-cli <command> [options]\n\n", .{version});
+    try clap.help(w, clap.Help, &main_params, .{});
+    try w.flush();
 }
 
 pub fn scanHelp(self: *const Self) !void {

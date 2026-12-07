@@ -1,4 +1,5 @@
 const std = @import("std");
+const zon = @import("build.zig.zon");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -11,6 +12,9 @@ pub fn build(b: *std.Build) void {
     const nanoui = b.dependency("nanoui", .{});
     const zaudio = b.dependency("zaudio", .{ .target = target, .ogg = true });
 
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", zon.version); // 在选项中注入版本
+
     const mod = b.addModule("veonida", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
@@ -19,6 +23,9 @@ pub fn build(b: *std.Build) void {
     mod.addImport("clap", clap.module("clap"));
     mod.addImport("libglob", glob.module("libglob"));
     mod.addImport("prettytable", prettytable.module("prettytable"));
+
+    // 添加构建选项到模块
+    mod.addOptions("build_options", options);
 
     // CLI 和 GUI 使用各自独立的入口模块，避免共享入口把 GUI 导入图带入 CLI。
     const cli_exe = b.addExecutable(.{
