@@ -129,7 +129,7 @@ fn view(s: *Self, c: *ui.Context) void {
         // 链接列表（左侧）
         s.navList(c);
         // 帮助（右侧）
-        s.navIconLink(c, "questionmark.circle", "#");
+        s.navIconLink(c, "questionmark.circle", "https://blog.hentioe.dev/posts/verify-gta-6-game-security-using-veonida.html#%E5%B8%AE%E5%8A%A9");
     }
     s.body(c);
 }
@@ -137,8 +137,8 @@ fn view(s: *Self, c: *ui.Context) void {
 fn navList(s: *Self, c: *ui.Context) void {
     const col = ui.div(c).row().gap(20).itemsCenter();
     defer col.end();
-    s.navLink(c, "doc.richtext", "介绍", "#");
-    s.navLink(c, "square.and.arrow.up", "提交版本", "#");
+    s.navLink(c, "doc.richtext", "介绍", "https://blog.hentioe.dev/posts/verify-gta-6-game-security-using-veonida.html");
+    s.navLink(c, "square.and.arrow.up", "提交版本", "https://github.com/Hentioe/Veonida/issues/1");
     s.navLink(c, "arrow.triangle.branch", "开源", "https://github.com/Hentioe/Veonida");
 }
 
