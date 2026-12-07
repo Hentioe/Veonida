@@ -16,3 +16,9 @@ test "update checker ignores v prefix for equality" {
     try std.testing.expect(!update_checker.isNewerVersion("v1.2.3", "1.2.3"));
     try std.testing.expect(!update_checker.isNewerVersion("1.2.3", "v1.2.3"));
 }
+
+// 以 -dev 结尾的版本是开发中的代码，不参与更新检查。
+test "update checker skips development version" {
+    try std.testing.expect(update_checker.isDevelopmentVersion("0.1.0-dev"));
+    try std.testing.expect(!update_checker.isDevelopmentVersion("0.1.0"));
+}

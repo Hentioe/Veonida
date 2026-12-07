@@ -33,6 +33,10 @@ pub const Callback = *const fn (*anyopaque, *const AsyncStatus) callconv(.c) voi
 /// 阻塞检查是否存在新版本。
 /// 函数会等待 HTTP 响应，因此只适合 CLI 或明确允许阻塞的调用场景，UI 应使用异步入口。
 pub fn checkForUpdate(gpa: Allocator, io: Io, current_version: []const u8) !Result {
+    if (isDevelopmentVersion(current_version)) {
+        return .{ .has_update = false, .latest_version = "" };
+    }
+
     const body = try fetchReleaseJson(gpa, io) orelse
         return .{ .has_update = false, .latest_version = "" };
     defer gpa.free(body);
@@ -64,6 +68,12 @@ pub fn checkForUpdateAsync(
     context: *anyopaque,
     callback: Callback,
 ) !void {
+    if (isDevelopmentVersion(current_version)) {
+        const status = AsyncStatus{ .ok = .{ .has_update = false, .latest_version = "" } };
+        callback(context, &status);
+        return;
+    }
+
     const task = try gpa.create(AsyncTask);
     task.* = .{
         .gpa = gpa,
@@ -104,6 +114,11 @@ fn runAsyncTask(task: *AsyncTask) void {
 
     // 回调负责决定是否继续投递到 nanoui 主线程；状态通过指针传递，以满足 C 回调的稳定布局约束。
     task.callback(task.context, &status);
+}
+
+/// 开发版本以 -dev 为后缀，表示当前代码正在开发，不应发起正式发布检查。
+pub fn isDevelopmentVersion(version: []const u8) bool {
+    return std.mem.endsWith(u8, version, "-dev");
 }
 
 /// 前缀 v 不参与比对；其余字符必须精确相同才视为同一版本。
